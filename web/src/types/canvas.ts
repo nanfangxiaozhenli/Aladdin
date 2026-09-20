@@ -394,6 +394,18 @@ export type CanvasNodeMetadata = {
     copiedFromNodeId?: string;
     generationResultPlacement?: "replace-node" | "new-version";
     directorSceneId?: string;
+    directorDocumentId?: string;
+    directorOutput?: {
+        operationId: string;
+        documentId: string;
+        sceneId: string;
+        editRevision: number;
+        cameraId?: string;
+        start: number;
+        end: number;
+        createdAt: string;
+        mimeType: string;
+    };
     directorShotId?: string;
     directorPreviewNodeId?: string;
     directorDepthNodeId?: string;

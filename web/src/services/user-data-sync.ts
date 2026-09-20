@@ -603,6 +603,74 @@ export async function saveRemoteUserDataNow(input?: string | readonly string[] |
     }
 }
 
+/** Stage a replacement without exposing it to autosave or the live editor until CAS succeeds. */
+export async function saveCanvasProjectTransaction(id: string, options: {
+    scope: string;
+    prepare: (current: CanvasProject) => CanvasProject;
+    assertActive?: () => void;
+    onCommit?: (saved: CanvasProject) => void;
+}): Promise<CanvasProject> {
+    const epoch = sessionEpoch;
+    const assertActive = () => {
+        if (!activeRemoteUserId || epoch !== sessionEpoch || getActiveUserScope() !== options.scope || options.scope === "guest") throw new Error("账号已切换或未登录，已停止保存");
+        requireRemoteUserDataBaseline();
+        options.assertActive?.();
+    };
+    assertActive();
+    await waitForRemoteProjectLoads();
+    return withRemoteUserDataSyncExclusive(async () => {
+        assertActive();
+        if (useSyncProgressStore.getState().syncingProjects[id]?.phase === "conflict") throw new ApiError("画布存在版本冲突，请保留草稿并加载最新版本", { status: 409 });
+        // Preserve the existing asset-before-canvas ordering and advance the same baseline.
+        await drainRemoteUserDataChanges();
+        assertActive();
+        const current = useCanvasStore.getState().openProject(id);
+        const baseline = acknowledgedProjects.get(id);
+        if (!current || !baseline || incrementalSession && !verifiedProjects.has(id) || current.revision !== baseline.revision || !sameCanvasContent(current, baseline)) throw new ApiError("画布同步基线尚未核对，请加载云端最新版本", { status: 409 });
+        if (!Number.isSafeInteger(current.revision) || current.revision! < 0) throw new ApiError("缺少画布版本，请保留草稿并加载云端最新版本", { status: 428 });
+        const staged = options.prepare(current);
+        if (staged.id !== id || staged.revision !== current.revision) throw new Error("事务不能更改画布身份或版本基线");
+        if (sameCanvasContent(staged, current)) return current;
+        let accepted = false;
+        try {
+            const hash = await canvasContentHash(staged);
+            const payload = await ensureRemoteResourceReferences(staged);
+            assertActive();
+            if (!sameCanvasContent(useCanvasStore.getState().openProject(id) || undefined, current)) throw new Error("保存准备期间画布已更新，请重试；当前编辑已保留");
+            useSyncProgressStore.getState().setProjectProgress(id, { phase: "saving", message: "正在保存导演工程" });
+            const { project: saved } = await upsertRemoteCanvasProject(sanitizeCanvasProjectForRemoteSync(payload));
+            if (!Number.isSafeInteger(saved.revision) || saved.revision !== current.revision! + 1) throw new ApiError("服务端未返回有效画布版本，请加载云端最新版本", { status: 409 });
+            accepted = true;
+            // Record the actual server fact even if the caller has left the editor.
+            // Never publish it into another account's store.
+            if (epoch !== sessionEpoch || getActiveUserScope() !== options.scope) throw new Error("账号已切换，请重新打开画布查看保存结果");
+            const acknowledged = { ...staged, revision: saved.revision, remoteContentHash: hash };
+            acknowledgedProjects.set(id, acknowledged);
+            verifiedProjects.add(id);
+            assertActive();
+            const live = useCanvasStore.getState().openProject(id);
+            if (!live || live.revision !== current.revision || !sameCanvasContent(live, current)) throw new ApiError("云端已保存，但保存期间产生了新编辑；本地内容已保留，请核对云端版本", { status: 409 });
+            const committed = { ...acknowledged, viewport: live.viewport };
+            options.onCommit?.(committed);
+            useCanvasStore.setState((state) => ({ projects: state.projects.map((project) => project.id === id ? committed : project) }));
+            await flushCanvasStorePersistence();
+            useSyncProgressStore.getState().setProjectProgress(id, { phase: "done", message: "已保存到云端" });
+            void appQueryClient.invalidateQueries({ queryKey: ["canvas-library"] });
+            return committed;
+        } catch (error) {
+            if (epoch === sessionEpoch && getActiveUserScope() === options.scope) {
+                // Failed imports remain recoverable without replacing the working document.
+                const draftCount = await preserveCanvasSyncDraft(staged, options.scope);
+                const live = useCanvasStore.getState().openProject(id);
+                if (accepted && live && !sameCanvasContent(live, staged)) await preserveCanvasSyncDraft(live, options.scope);
+                const conflict = accepted || error instanceof ApiError && (error.status === 409 || error.status === 428);
+                useSyncProgressStore.getState().setProjectProgress(id, { draftCount, phase: conflict ? "conflict" : "error", message: error instanceof Error ? error.message : "保存失败，当前工程和待保存草稿均已保留" });
+            }
+            throw error;
+        }
+    });
+}
+
 /**
  * 修复媒体与素材的绑定，再按素材先于画布的顺序保存。
  * 素材修复可采用远端素材基线；画布始终携带原始 revision，不能绕过版本校验。
@@ -776,7 +844,8 @@ async function ensureRemoteResourceReferences<T>(value: T, uploaded = new Map<st
 
     const next: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(value)) {
-        next[key] = await ensureRemoteResourceReferences(child, uploaded, onUploaded);
+        // Read-only archives are exact original payloads, not new upload candidates.
+        next[key] = key === "directorLegacyArchives" ? child : await ensureRemoteResourceReferences(child, uploaded, onUploaded);
     }
 
     const storageKey = typeof next.storageKey === "string" ? next.storageKey : "";

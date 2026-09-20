@@ -2,20 +2,20 @@ import { useState, type ReactNode } from "react";
 import { Box, Camera, Clapperboard, Lightbulb, LockKeyhole, Move3d } from "lucide-react";
 
 import { canvasThemes, type CanvasTheme } from "@/lib/canvas-theme";
-import { gateDirectorPreviewFailure, resolveDirectorActiveShot, resolveDirectorPreviewSource, type DirectorNodeContentReader } from "@/lib/canvas/director/director-preview";
+import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
 import { useActiveTheme } from "@/stores/canvas/use-canvas-theme-store";
 import type { CanvasNodeData } from "@/types/canvas";
 import type { DirectorScene } from "@/types/director";
 
-export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen, professional = true }: { node: CanvasNodeData; scene: DirectorScene | null; readNodeContent: DirectorNodeContentReader; onOpen: () => void; professional?: boolean }) {
+export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen, professional = true }: { node: CanvasNodeData; scene: DirectorScene | null; readNodeContent: (id: string | undefined) => string | undefined; onOpen: () => void; professional?: boolean }) {
     const theme = canvasThemes[useActiveTheme()];
-    const shot = resolveDirectorActiveShot(scene, node.metadata?.directorShotId);
+    const envelope = useCanvasStore((state) => state.projects.flatMap((project) => project.directorDocuments || []).find((item) => item.documentId === node.metadata?.directorDocumentId));
+    const entry = envelope?.document.scenes.find((item) => item.id === node.metadata?.directorSceneId);
+    const canEdit = professional && Boolean(envelope && entry);
     // 记录「失败的那个 URL」而非布尔量：同一个坏 URL 不再反复渲染，换成另一个 URL 时自动重试。
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
-    const preview = gateDirectorPreviewFailure(
-        resolveDirectorPreviewSource({ scene, shot, previewNodeId: node.metadata?.directorPreviewNodeId, readNodeContent }),
-        failedUrl,
-    );
+    const url = readNodeContent(node.metadata?.directorPreviewNodeId);
+    const preview = url && url !== failedUrl ? { kind: "image" as const, url } : { kind: "empty" as const };
 
     return (
         <div className="flex h-full w-full cursor-move flex-col p-3 pt-7" style={{ color: theme.node.text }}>
@@ -24,7 +24,7 @@ export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen, 
                     <span className="grid size-7 shrink-0 place-items-center rounded-md" style={{ background: theme.toolbar.itemHover }}><Clapperboard className="size-3.5" /></span>
                     <div className="min-w-0">
                         <div className="truncate text-sm font-semibold">{node.metadata?.workflowTitle || node.title}</div>
-                        <div className="truncate text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>{shot?.name || "未设置镜头"}</div>
+                        <div className="truncate text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>{entry?.name || (node.metadata?.directorDocumentId ? "工程待恢复" : "旧版只读档案")}</div>
                     </div>
                 </div>
                 <span className="shrink-0 text-[var(--fs-tiny)] font-semibold" style={{ color: theme.accent.primary }}>3D</span>
@@ -35,7 +35,7 @@ export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen, 
                 data-canvas-no-zoom
                 className="group relative min-h-0 flex-1 cursor-pointer overflow-hidden rounded-lg border text-left focus-visible:outline-none focus-visible:ring-2 disabled:cursor-default"
                 style={{ background: theme.node.fill, borderColor: theme.node.stroke }}
-                title={professional ? "打开 3D 导演台" : "切换到专业模式后编辑导演台"}
+                title={canEdit ? "打开 3D 导演台" : professional ? "查看导演台档案" : "切换到专业模式后查看导演台"}
                 disabled={!professional}
                 onMouseDown={(event) => event.stopPropagation()}
                 onPointerDown={(event) => event.stopPropagation()}
@@ -44,13 +44,13 @@ export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen, 
                 {preview.kind === "image"
                     ? <img src={preview.url} alt={`${node.metadata?.workflowTitle || node.title} 已回写的导演台构图`} className="h-full w-full object-contain" draggable={false} onError={() => setFailedUrl(preview.url)} />
                     : <DirectorPreviewState kind={preview.kind} theme={theme} />}
-                <span className={`absolute inset-x-0 bottom-0 flex h-10 items-center justify-center gap-1.5 text-xs font-semibold backdrop-blur-sm transition-opacity ${professional ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : "opacity-100"}`} style={{ background: `${theme.toolbar.panel}dd`, color: theme.node.text }}>{professional ? <><Move3d className="size-3.5" />进入导演台</> : <><LockKeyhole className="size-3.5" />专业模式可编辑</>}</span>
+                <span className={`absolute inset-x-0 bottom-0 flex h-10 items-center justify-center gap-1.5 text-xs font-semibold backdrop-blur-sm transition-opacity ${canEdit ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : "opacity-100"}`} style={{ background: `${theme.toolbar.panel}dd`, color: theme.node.text }}>{canEdit ? <><Move3d className="size-3.5" />进入导演台</> : !professional ? <><LockKeyhole className="size-3.5" />专业模式可查看</> : <><LockKeyhole className="size-3.5" />查看档案 / 新建工程</>}</span>
             </button>
 
             <div className="mt-2 grid grid-cols-3 gap-1 text-[var(--fs-tiny)]" style={{ color: theme.node.muted }}>
-                <Stat icon={<Box className="size-3" />} value={scene?.objects.length || 0} label="对象" />
-                <Stat icon={<Camera className="size-3" />} value={scene?.cameras.length || 0} label="机位" />
-                <Stat icon={<Lightbulb className="size-3" />} value={scene?.lights.length || 0} label="灯光" />
+                <Stat icon={<Box className="size-3" />} value={entry?.state.entities.filter((item) => item.kind !== "camera").length || scene?.objects.length || 0} label="对象" />
+                <Stat icon={<Camera className="size-3" />} value={entry?.state.entities.filter((item) => item.kind === "camera").length || scene?.cameras.length || 0} label="机位" />
+                <Stat icon={<Lightbulb className="size-3" />} value={envelope?.document.scenes.length || 0} label="戏段" />
             </div>
         </div>
     );

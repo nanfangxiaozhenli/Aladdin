@@ -1,205 +1,217 @@
-import { useCallback, useMemo, useState } from "react";
-import { Button, Table } from "antd";
-import { Switch } from "@/components/ui/base/switch";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { SCENE_TEMPLATES, createScene, type SceneTemplate } from '@/lib/canvas/director/core/scenes';
+import { readSceneDocument } from '@/lib/canvas/director/core/scenes/sequence-project';
+import type { DirectorWorkbench } from '@/lib/canvas/director/core/workbench';
+import { scopeStatistics } from '@/lib/canvas/director/core/web-scope';
+import { clip, entity, type Project } from '@/lib/canvas/director/core/model';
 
-import { CanvasDirectorWorkbench } from "@/components/canvas/director/canvas-director-workbench";
-import { DIRECTOR_REPRO_MATRIX, createDirectorReproScene, directorReproSceneIsOffline, injectDirectorReproModel, type DirectorReproModelVariant } from "@/lib/canvas/director/director-repro-fixture";
-import { readDirectorReproSnapshot, type DirectorReproSnapshot } from "@/lib/canvas/director/director-repro-runtime";
-import { resetDirectorDiagnosticDedupe } from "@/lib/canvas/director/director-diagnostics-recorder";
-import { getClientDiagnosticEvents } from "@/services/diagnostics/client-diagnostics";
-import { StatusBadge } from "@/components/ui/base/badges";
-import type { DirectorScene } from "@/types/director";
+const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
-/**
- * P0 手工复现入口（仅 DEV 注册）。
- *
- * 渲染真实 CanvasDirectorWorkbench + 确定性 fixture，不是静态 mock。
- * 本页自己的 callback 都是本地确定性实现，不调用任何 API：
- * onChange 只写本页 state，onFlush 只在「强制失败」开关打开时抛错，
- * onApply 只累加本地计数。
- *
- * 范围声明：只有「初始 fixture + 本页 callback」保证不发网。
- * 真实工作台自带的新增控件（默认演员 GLB、上传模型、画布图片立牌）
- * 仍可能联网，这是刻意保留的真实行为 —— 不要据此宣称整个工作台永不发网。
- */
+function standardPerformanceScene(): Project {
+    const project = createScene('bedroom');
+    project.name = '标准性能样本 · 60 秒'; project.duration = 60; project.aspect = '16:9'; project.fps = 30;
+    const actors = project.entities.filter(item => item.kind === 'actor').slice(0, 4);
+    const cameras = project.entities.filter(item => item.kind === 'camera').slice(0, 3);
+    actors.forEach((actor, index) => { actor.position = [-3 + index * 2, 0, 0]; actor.path = null; actor.handBinding = null; actor.clips = [clip('walk', 0, 60)]; });
+    const props = Array.from({ length: 50 }, (_, index) => entity('prop', index % 2 ? 'chair' : 'table', `标准道具 ${index + 1}`, [(index % 10 - 4.5) * 1.6, 0, (Math.floor(index / 10) - 2) * 2]));
+    project.entities = [...actors, ...cameras, ...props]; project.room = { enabled: true, width: 20, depth: 16, height: 4 };
+    project.cuts = cameras.map((camera, index) => ({ time: index * 20, cameraId: camera.id }));
+    return project;
+}
+
+/** DEV-only real engine harness. Persistence and account acceptance belong to the canvas host. */
 export default function DirectorReproLab() {
-    const [scene, setScene] = useState<DirectorScene>(() => createDirectorReproScene());
-    // workbench 是 fixed inset-0 全屏浮层，会完全遮住本页。默认关闭，
-    // 让环境快照 / 事件列表 / 复现矩阵先可读，再由用户显式打开进入复现。
-    const [workbenchOpen, setWorkbenchOpen] = useState(false);
-    const [forceSaveFailure, setForceSaveFailure] = useState(false);
-    const [appliedCount, setAppliedCount] = useState(0);
-    const [flushCount, setFlushCount] = useState(0);
-    const [events, setEvents] = useState(() => readDirectorEvents());
-    const snapshot = useMemo(() => readDirectorReproSnapshot(), []);
-
-    const refreshEvents = useCallback(() => setEvents(readDirectorEvents()), []);
-
-    /** 本地确定性保存：只写本页 state，不触碰项目 store，也不发请求。 */
-    const onChange = useCallback((next: DirectorScene) => setScene(next), []);
-
-    /** 强制失败开关用于复现「保存失败 / 关闭恢复」，抛错后由 coordinator 走真实 error 语义。 */
-    const onFlush = useCallback(() => {
-        setFlushCount((count) => count + 1);
-        if (forceSaveFailure) throw new Error("repro forced flush failure");
-    }, [forceSaveFailure]);
-
-    const onApply = useCallback(async () => {
-        setAppliedCount((count) => count + 1);
+    const root = useRef<HTMLDivElement>(null);
+    const instance = useRef<DirectorWorkbench | null>(null);
+    const mounting = useRef<AbortController | null>(null);
+    const alive = useRef(true);
+    const queue = useRef(Promise.resolve());
+    const [template, setTemplate] = useState<SceneTemplate>('blank');
+    const [status, setStatus] = useState('选择模板开始真实 Web 引擎验收');
+    const [results, setResults] = useState<unknown[]>([]);
+    const [checkingBrowser, setCheckingBrowser] = useState(false);
+    const close = useCallback(() => {
+        mounting.current?.abort(); instance.current?.dispose(); instance.current = null;
+        if (alive.current) setStatus('已关闭 · ' + JSON.stringify(scopeStatistics()));
     }, []);
-
-    const reset = useCallback(() => {
-        resetDirectorDiagnosticDedupe();
-        setScene(createDirectorReproScene());
-        setForceSaveFailure(false);
-        setAppliedCount(0);
-        setFlushCount(0);
-        setWorkbenchOpen(false);
-        refreshEvents();
-    }, [refreshEvents]);
-
-    /** 显式注入模型对象：固定 id，重复点击替换同一对象而不是堆叠。 */
-    const injectModel = useCallback((variant: DirectorReproModelVariant) => {
-        setScene((current) => injectDirectorReproModel(current, variant));
+    const open = useCallback((id: SceneTemplate | 'standard', scope = 'dev-director-core-lab') => {
+        close();
+        const controller = new AbortController(); mounting.current = controller;
+        const task = queue.current.then(async () => {
+            if (controller.signal.aborted || !root.current) return;
+            const started = performance.now();
+            setStatus(`正在挂载 ${id}`);
+            const { mountDirectorDesk } = await import('@/lib/canvas/director/core/workbench');
+            controller.signal.throwIfAborted();
+            const handle = await mountDirectorDesk(root.current, {
+                document: readSceneDocument(id === 'standard' ? standardPerformanceScene() : createScene(id)), scope, canvasId: 'dev', documentId: id,
+                signal: controller.signal,
+                onChange() {}, onError(error) { if (alive.current) setStatus(error.message); },
+            });
+            if (controller.signal.aborted || !alive.current) { handle.dispose(); return; }
+            instance.current = handle;
+            await nextFrame(); await nextFrame();
+            setStatus(`${id} 可编辑 · ${(performance.now() - started).toFixed(0)} ms`);
+        });
+        queue.current = task.catch(error => { if (alive.current && error.name !== 'AbortError') setStatus(error.message); });
+        return task;
+    }, [close]);
+    const inspect = useCallback(() => {
+        const engine = instance.current?.getEngine();
+        return { ...scopeStatistics(), sceneId: instance.current?.getSceneId(), objects: engine?.project.entities.length,
+            canvases: root.current?.shadowRoot?.querySelectorAll('canvas').length ?? 0,
+            geometries: engine ? engine.editorRenderer.info.memory.geometries + engine.shotRenderer.info.memory.geometries : 0,
+            textures: engine ? engine.editorRenderer.info.memory.textures + engine.shotRenderer.info.memory.textures : 0,
+            browser: navigator.userAgent, dpr: devicePixelRatio, width: innerWidth, height: innerHeight };
     }, []);
-
-    return (
-        <div className="min-h-dvh overflow-y-auto p-5" style={{ background: "var(--bg)", color: "var(--fg)" }}>
-            <header className="mb-4 flex flex-wrap items-center gap-3">
-                <h1 className="text-lg font-semibold">导演台 P0 复现台</h1>
-                <StatusBadge tone={directorReproSceneIsOffline(scene) ? "error" : "success"} data-testid="offline-tag" label={directorReproSceneIsOffline(scene) ? "fixture 无网络资产" : "已注入模型资产"} />
-                <span className="text-[var(--fs-tiny)] opacity-70" data-testid="object-count">
-                    对象数 {scene.objects.length}
-                </span>
-                <span className="ml-auto flex flex-wrap items-center gap-2">
-                    <Button size="small" data-testid="inject-local-model" onClick={() => injectModel("local")}>
-                        注入本地模型
-                    </Button>
-                    <Button size="small" data-testid="inject-missing-model" onClick={() => injectModel("missing")}>
-                        注入缺失模型
-                    </Button>
-                    <span className="text-[var(--fs-tiny)] opacity-70">强制保存失败</span>
-                    <Switch checked={forceSaveFailure} onChange={setForceSaveFailure} data-testid="force-save-failure" />
-                    <Button size="small" data-testid="toggle-workbench" onClick={() => setWorkbenchOpen((open) => !open)}>
-                        {workbenchOpen ? "关闭导演台" : "打开导演台"}
-                    </Button>
-                    <Button size="small" data-testid="refresh-events" onClick={refreshEvents}>
-                        刷新事件
-                    </Button>
-                    <Button size="small" data-testid="reset-lab" onClick={reset}>
-                        重置
-                    </Button>
-                </span>
-            </header>
-
-            <EnvironmentSnapshot snapshot={snapshot} appliedCount={appliedCount} flushCount={flushCount} sceneRevisionHint={scene.updatedAt} />
-            <DiagnosticEventList events={events} />
-            <ReproMatrix />
-
-            {workbenchOpen ? (
-                <CanvasDirectorWorkbench open scene={scene} imageNodes={[]} onboardingScope="director-repro-lab" onClose={() => setWorkbenchOpen(false)} onChange={onChange} onApply={onApply} onDeleteImageNode={() => undefined} onFlush={onFlush} />
-            ) : null}
-        </div>
-    );
-}
-
-type DirectorEventRow = { id: string; timestamp: string; level: string; code: string; message: string };
-
-/** 只显示导演台自己的稳定码事件，避免整条诊断流噪声淹没复现现场。 */
-function readDirectorEvents(): DirectorEventRow[] {
-    return getClientDiagnosticEvents()
-        .filter((event) => (event.code || "").startsWith("DIRECTOR_"))
-        .map((event) => ({ id: event.id, timestamp: event.timestamp, level: event.level, code: event.code || "", message: event.message }))
-        .reverse();
-}
-
-function EnvironmentSnapshot({ snapshot, appliedCount, flushCount, sceneRevisionHint }: { snapshot: DirectorReproSnapshot; appliedCount: number; flushCount: number; sceneRevisionHint: string }) {
-    const { runtime, webgl } = snapshot;
-    const rows: Array<[string, string]> = [
-        ["应用版本", runtime.appVersion],
-        ["构建提交", runtime.buildCommit],
-        ["浏览器", runtime.browser || "(不可用)"],
-        ["操作系统", runtime.os || "(不可用)"],
-        ["时区", runtime.timezone || "(不可用)"],
-        ["DPR", String(runtime.devicePixelRatio)],
-        ["本地 onApply 次数", String(appliedCount)],
-        ["本地 onFlush 次数", String(flushCount)],
-        ["场景 updatedAt", sceneRevisionHint],
-    ];
-
-    if (webgl.available) {
-        rows.push(
-            ["WebGL 版本", webgl.version || "(空)"],
-            ["WebGL vendor", webgl.vendor || "(空)"],
-            ["WebGL renderer", webgl.renderer || "(空)"],
-            ["最大纹理尺寸", String(webgl.maxTextureSize)],
-            ["最大 renderbuffer", String(webgl.maxRenderbufferSize)],
-            ["最大视口", webgl.maxViewportWidth + "×" + webgl.maxViewportHeight],
-        );
-    } else {
-        rows.push(["WebGL", webgl.reason === "unsupported" ? "不支持（已稳定降级）" : "上下文创建失败（已稳定降级）"]);
-    }
-
-    return (
-        <section className="mb-4">
-            <h2 className="mb-2 text-[var(--fs-label)] font-semibold opacity-75">环境快照</h2>
-            <p className="mb-2 text-[var(--fs-tiny)] opacity-60">仅本地展示，不上报；字符串已限长并剥离 URL query/hash 与凭证片段。</p>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-1 md:grid-cols-3">
-                {rows.map(([label, value]) => (
-                    <div key={label} className="flex min-w-0 gap-2 text-[var(--fs-tiny)]">
-                        <span className="shrink-0 opacity-55">{label}</span>
-                        <span className="min-w-0 flex-1 truncate font-mono" title={value}>
-                            {value}
-                        </span>
-                    </div>
-                ))}
-            </div>
-        </section>
-    );
-}
-
-function DiagnosticEventList({ events }: { events: DirectorEventRow[] }) {
-    return (
-        <section className="mb-4">
-            <h2 className="mb-2 text-[var(--fs-label)] font-semibold opacity-75">结构化事件（{events.length}）</h2>
-            <p className="mb-2 text-[var(--fs-tiny)] opacity-60">来自统一 client-diagnostics 缓冲区，只筛选 DIRECTOR_ 稳定码；不含 stack、URL 与业务正文。</p>
-            {events.length ? (
-                <Table
-                    size="small"
-                    rowKey="id"
-                    dataSource={events}
-                    pagination={false}
-                    scroll={{ y: 220 }}
-                    columns={[
-                        { title: "时间", dataIndex: "timestamp", width: 200, render: (value: string) => <span className="font-mono text-[var(--fs-tiny)]">{value}</span> },
-                        { title: "级别", dataIndex: "level", width: 96, render: (value: string) => <StatusBadge size="sm" tone={value === "error" ? "error" : value === "warning" ? "warning" : "neutral"} label={value} /> },
-                        { title: "稳定码", dataIndex: "code", render: (value: string) => <span className="font-mono text-[var(--fs-tiny)]">{value}</span> },
-                        { title: "消息", dataIndex: "message" },
-                    ]}
-                />
-            ) : (
-                <p className="text-[var(--fs-tiny)] opacity-55">暂无导演台事件。触发下方矩阵中的失败场景后点击「刷新事件」。</p>
-            )}
-        </section>
-    );
-}
-
-function ReproMatrix() {
-    return (
-        <section className="mb-4">
-            <h2 className="mb-2 text-[var(--fs-label)] font-semibold opacity-75">P0 手工复现矩阵（{DIRECTOR_REPRO_MATRIX.length}）</h2>
-            <Table
-                size="small"
-                rowKey="id"
-                dataSource={[...DIRECTOR_REPRO_MATRIX]}
-                pagination={false}
-                columns={[
-                    { title: "分组", dataIndex: "group", width: 108 },
-                    { title: "场景", dataIndex: "title", width: 190 },
-                    { title: "操作", dataIndex: "steps" },
-                    { title: "预期", dataIndex: "expected" },
-                ]}
-            />
-        </section>
-    );
+    const stress = useCallback(async (count = 20, id: SceneTemplate = 'blank') => {
+        const evidence = [];
+        for (let i = 0; i < count; i++) {
+            await open(id);
+            if (!instance.current) throw Error('实验室挂载中断');
+            const mounted = inspect(); close(); await nextFrame();
+            const released = inspect();
+            if (released.mounted || released.canvases || released.frames || released.timers) throw Error('关闭后仍有工作台资源');
+            evidence.push({ cycle: i + 1, mounted, released });
+        }
+        if (alive.current) { setResults(evidence); setStatus(`${count} 次真实引擎挂载/销毁完成`); }
+        return evidence;
+    }, [open, close, inspect]);
+    const checkBrowser = async () => {
+        if (checkingBrowser) return;
+        setCheckingBrowser(true); setResults([]);
+        const report: Record<string, unknown> = { startedAt: new Date().toISOString(), browser: navigator.userAgent };
+        try {
+            await open('bedroom');
+            if (!instance.current || !root.current?.shadowRoot) throw Error('实验室挂载中断');
+            report.mounted = inspect();
+            report.editing = await (await import('./director-editing-smoke')).directorEditingSmoke(instance.current, root.current.shadowRoot);
+            report.capabilities = await (await import('./director-browser-smoke')).directorBrowserSmoke(instance.current);
+            close(); await nextFrame();
+            const released = inspect(); report.released = released;
+            if (released.mounted || released.frames || released.timers || released.listeners || released.canvases) throw Error('关闭后仍有会话资源');
+            report.passed = true; setStatus('浏览器能力验收通过 · 详见证据与范围');
+        } catch (error) {
+            report.passed = false; report.error = error instanceof Error ? error.message : String(error);
+            close(); setStatus(`浏览器能力验收失败：${report.error}`);
+        } finally {
+            report.finishedAt = new Date().toISOString();
+            if (alive.current) { setResults([report]); setCheckingBrowser(false); }
+        }
+    };
+    useEffect(() => {
+        alive.current = true;
+        const api = { open, close, inspect, stress, templates: SCENE_TEMPLATES,
+            getWorkbench: () => instance.current,
+            async modelSmoke() { return (await import('./director-model-smoke')).directorModelSmoke(); },
+            async videoMatrix() { await open('blank'); return (await import('./director-video-smoke')).directorVideoSmoke(instance.current!.getEngine()); },
+            async editingSmoke() { await open('bedroom'); return (await import('./director-editing-smoke')).directorEditingSmoke(instance.current!, root.current!.shadowRoot!); },
+            async performance(durationMs = 30 * 60 * 1000) {
+                await open('standard');
+                const engine = instance.current!.getEngine(), shadow = root.current!.shadowRoot!;
+                const gl = engine.editorRenderer.getContext(), debug = gl.getExtension('WEBGL_debug_renderer_info');
+                const environment = { ...inspect(), renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER), vendor: debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR), duration: engine.project.duration, props: engine.project.entities.filter(item => item.kind === 'prop').length, actors: engine.project.entities.filter(item => item.kind === 'actor').length, cameras: engine.project.entities.filter(item => item.kind === 'camera').length };
+                const button = (action: string) => shadow.querySelector<HTMLButtonElement>(`[data-act="${action}"]`)!.click();
+                button('loop'); button('play');
+                const frames: number[] = [], edits: number[] = [], samples: unknown[] = [];
+                const started = performance.now(); let previous = started, lastEdit = started, lastSample = started, editCount = 0;
+                while (performance.now() - started < durationMs) {
+                    await nextFrame(); const now = performance.now(); frames.push(now - previous); previous = now;
+                    if (!instance.current || engine.disposed) throw Error('长时间验证中工作台被关闭');
+                    if (now - lastEdit > 2000) {
+                        lastEdit = now;
+                        const input = shadow.querySelector<HTMLInputElement>('[data-field="pos.0"]');
+                        if (!input) throw Error('标准样本缺少参数编辑入口');
+                        const before = performance.now(); input.value = String(-3 + (editCount++ % 2 ? .1 : 0));
+                        input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
+                        button('play'); await nextFrame(); edits.push(performance.now() - before);
+                    }
+                    if (now - lastSample > 60000) { lastSample = now; samples.push({ elapsed: Math.round(now - started), ...inspect() }); console.info('DIRECTOR_PERF_PROGRESS', Math.round((now - started) / 60000)); }
+                }
+                button('play');
+                const percentile = (values: number[], q: number) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * q))];
+                return { environment, elapsedMs: performance.now() - started, frames: frames.length, edits: edits.length, medianFps: 1000 / percentile(frames, .5), frameP95Ms: percentile(frames, .95), editP95Ms: percentile(edits, .95), samples, final: inspect() };
+            },
+            async templatesSmoke() {
+                const evidence = [];
+                for (const item of SCENE_TEMPLATES) {
+                    await open(item.id);
+                    const handle = instance.current;
+                    if (!handle) throw Error('实验室挂载中断');
+                    const engine = handle.getEngine();
+                    for (const time of [0, engine.project.duration / 2, engine.project.duration]) { engine.sample(time); engine.render(true); }
+                    readSceneDocument(handle.getDocument());
+                    evidence.push({ template: item.id, ...inspect() });
+                    close();
+                }
+                setResults(evidence); setStatus(`${evidence.length} 个模板已挂载、采样并校验工程`);
+                return evidence;
+            },
+            async encodeSmoke() {
+                await open('bedroom');
+                const handle = instance.current;
+                if (!handle) throw Error('实验室挂载中断');
+                const engine = handle.getEngine();
+                const { exportVideo } = await import('@/lib/canvas/director/core/export');
+                const { ALL_FORMATS, BlobSource, Input } = await import('mediabunny');
+                const base = { start: 0, end: 1, fps: 24, width: 640, height: 360, cameraId: 'program', monochrome: false } as const;
+                const inspectBlob = async (blob: Blob, format: 'mp4' | 'webm') => {
+                    if (blob.type !== (format === 'mp4' ? 'video/mp4' : 'video/webm') || blob.size < 1000) throw Error(`${format} 输出类型或大小无效`);
+                    const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+                    try {
+                        const track = await input.getPrimaryVideoTrack();
+                        if (!track) throw Error(`${format} 缺少视频轨道`);
+                        const packets = await track.computePacketStats();
+                        const duration = await input.computeDuration([track]);
+                        return { mime: blob.type, bytes: blob.size, width: track.displayWidth, height: track.displayHeight, duration, packets: packets.packetCount };
+                    } finally { input.dispose(); }
+                };
+                const output: Record<string, unknown> = {};
+                for (const format of ['mp4', 'webm'] as const) {
+                    const blob = await exportVideo(engine, { ...base, format }, new AbortController().signal, () => {});
+                    output[format] = await inspectBlob(blob!, format);
+                }
+                let progressSeen = false;
+                const controller = new AbortController();
+                await (async () => {
+                    try {
+                        await exportVideo(engine, { ...base, format: 'webm' }, controller.signal, progress => { if (progress > 0) { progressSeen = true; controller.abort(); } });
+                        throw Error('取消导出未抛出 AbortError');
+                    } catch (error) {
+                        if ((error as Error).name !== 'AbortError' || !progressSeen) throw error;
+                    }
+                })();
+                if (engine.exporting || engine.disposed) throw Error('取消导出后引擎未恢复');
+                const actor = engine.project.entities.find(item => item.kind === 'actor');
+                if (!actor) throw Error('编码样本缺少人物');
+                const oldLabels = engine.project.referenceLabels, oldSelected = engine.selected;
+                engine.project.referenceLabels = false; engine.select(actor.id); const withoutHelper = engine.renderOutput(0, 640, 360, 'program').toDataURL('image/png');
+                engine.project.referenceLabels = true; const withLabels = engine.renderOutput(0, 640, 360, 'program').toDataURL('image/png');
+                engine.project.referenceLabels = false; engine.select(''); const deselected = engine.renderOutput(0, 640, 360, 'program').toDataURL('image/png');
+                engine.project.referenceLabels = oldLabels; engine.select(oldSelected); engine.restorePreview(engine.time);
+                output.visual = { labelsChangePixels: withLabels !== withoutHelper, selectionDoesNotChangeOutput: withoutHelper === deselected };
+                if (withLabels === withoutHelper || withoutHelper !== deselected) throw Error('视频取景标签或选择辅助线污染输出');
+                setStatus('真实 MP4/WebM 编码、取消和取景输出验收完成');
+                setResults([output]);
+                return output;
+            },
+        };
+        Object.assign(window, { __directorWebLab: api });
+        return () => { alive.current = false; close(); delete (window as unknown as Record<string, unknown>).__directorWebLab; };
+    }, [open, close, inspect, stress]);
+    return <div style={{ height: '100dvh', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr)', background: 'var(--bg)', color: 'var(--fg)' }}>
+        <header style={{ padding: 8, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <strong>导演台 Web 验收实验室（仅开发）</strong>
+            <select aria-label="模板" value={template} onChange={event => setTemplate(event.target.value as SceneTemplate)}>
+                {SCENE_TEMPLATES.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            <button data-testid="open-workbench" disabled={checkingBrowser} onClick={() => void open(template)}>打开模板</button>
+            <button data-testid="close-workbench" onClick={close}>关闭导演台</button>
+            <button data-testid="stress-workbench" disabled={checkingBrowser} onClick={() => void stress(20, template).catch(error => setStatus(error.message))}>开关 20 次</button>
+            <button data-testid="browser-smoke" disabled={checkingBrowser} onClick={() => void checkBrowser()}>{checkingBrowser ? '正在验收浏览器' : '浏览器能力验收'}</button>
+            <output data-testid="lab-status" aria-live="polite">{status}</output>
+            <details><summary>证据与范围</summary><p>使用真实核心；不模拟影策服务器保存、账号权限或输出回写。通过模板采样不能替代全部交互和性能验收。</p><pre data-testid="lab-results">{JSON.stringify(results, null, 2)}</pre></details>
+        </header>
+        <div ref={root} data-testid="director-core-root" style={{ minHeight: 0, overflow: 'hidden' }} />
+    </div>;
 }

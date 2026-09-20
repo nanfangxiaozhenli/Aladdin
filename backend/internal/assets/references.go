@@ -69,6 +69,11 @@ func walkReferenceDocument(value any, parentKey string, resourceIDs map[string]s
 	switch item := value.(type) {
 	case map[string]any:
 		for key, child := range item {
+			// DirectorDesk's model/media resourceId values are source identities,
+			// not storage IDs. Its validated external manifest owns all byte references.
+			if key == "document" && item["format"] == "yingce-director" {
+				continue
+			}
 			walkReferenceDocument(child, key, resourceIDs)
 		}
 	case []any:

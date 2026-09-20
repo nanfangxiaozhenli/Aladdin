@@ -16,10 +16,18 @@ import { useUserStore } from "@/stores/use-user-store";
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { workflowProviderPluginEnabled } from "@/lib/plugins/builtin/workflows";
 import { usePluginStore } from "@/stores/use-plugin-store";
+import localforage from "localforage";
+import { getActiveUserScope } from "@/lib/user-scope";
+import { useCanvasStore } from "@/stores/canvas/use-canvas-store";
+import { commitDirectorNodeCopies } from "@/services/director/node-copy";
+import type { DirectorDocumentEnvelope } from "@/types/director-document";
 
 type CanvasClipboard = {
     nodes: CanvasNodeData[];
     connections: CanvasConnection[];
+    directorScope?: string;
+    directorSnapshotKey?: string;
+    directorDocuments?: DirectorDocumentEnvelope[];
 };
 
 const CANVAS_NODES_CLIPBOARD_PREFIX = "open-ai-canvas-nodes:";
@@ -67,6 +75,10 @@ export function useCanvasNodeOperations({
     const markerWriteSequenceRef = useRef(0);
     const internalMarkerWriteRef = useRef(false);
     const [hasCopiedNodes, setHasCopiedNodes] = useState(false);
+    const copyScope = getActiveUserScope();
+    const copyLifetime = useRef({ canvasId: projectId, scope: copyScope, alive: true });
+    if (copyLifetime.current.canvasId !== projectId || copyLifetime.current.scope !== copyScope) copyLifetime.current = { canvasId: projectId, scope: copyScope, alive: true };
+    useEffect(() => { const lifetime = copyLifetime.current; lifetime.alive = true; return () => { lifetime.alive = false; }; }, [projectId, copyScope]);
 
     const releaseCopiedNodesPastePriority = useCallback(() => {
         if (internalMarkerWriteRef.current) return;
@@ -97,6 +109,20 @@ export function useCanvasNodeOperations({
         connectionsRef.current = nextConnections;
         setConnections(nextConnections);
     }, [connectionsRef, setConnections]);
+
+    const publishCopies = useCallback(async (sources: CanvasNodeData[], copies: CanvasNodeData[], nodes: CanvasNodeData[], connections: CanvasConnection[], clipboard?: CanvasClipboard) => {
+        if (!sources.some((node) => node.metadata?.directorDocumentId)) { commitNodes(nodes); commitConnections(connections); return; }
+        const lifetime = copyLifetime.current, scope = getActiveUserScope();
+        const assertActive = () => { if (!lifetime.alive || copyLifetime.current !== lifetime || getActiveUserScope() !== scope) throw Error("画布或账号已切换，已停止复制"); };
+        if (clipboard && clipboard.directorScope !== scope) throw Error("导演工程剪贴板属于其他账号，请在当前账号重新复制");
+        if (clipboard?.directorSnapshotKey && clipboard.directorSnapshotKey !== `director-clipboard:${scope}`) throw Error("导演工程剪贴板缓存归属无效，请重新复制");
+        const documents = clipboard ? clipboard.directorDocuments || (clipboard.directorSnapshotKey ? await localforage.getItem<DirectorDocumentEnvelope[]>(clipboard.directorSnapshotKey) : null) : useCanvasStore.getState().openProject(projectId)?.directorDocuments;
+        assertActive();
+        await commitDirectorNodeCopies(projectId, scope, sources, copies, documents || [], nodes, connections, {
+            nodes: () => nodesRef.current, connections: () => connectionsRef.current,
+            commit: (savedNodes, savedConnections) => { commitNodes(savedNodes); commitConnections(savedConnections); },
+        }, assertActive);
+    }, [projectId, nodesRef, connectionsRef, commitNodes, commitConnections]);
 
     const cloneDrawingForNode = useCallback((source: CanvasNodeData, target: CanvasNodeData, failureMessage: string) => {
         const sourceDrawingId = source.metadata?.drawingId;
@@ -403,8 +429,7 @@ export function useCanvasNodeOperations({
             ...nodesRef.current.map((node) => node.id === source.id && versionRootId && !node.metadata?.versionLabel ? { ...node, title: `${node.title} · A`, metadata: { ...node.metadata, versionOfNodeId: versionRootId, versionLabel: "A", versionPrimary: true, generationResultPlacement: "replace-node" as const } } : node),
             ...copiedNodes,
         ];
-        commitNodes(nextNodes);
-        commitConnections([...connectionsRef.current, ...copiedConnections]);
+        void publishCopies(sources, copiedNodes, nextNodes, [...connectionsRef.current, ...copiedConnections]).then(() => {
         selectNodes(new Set([id]));
         const sourceByTargetId = new Map(sources.map((sourceNode) => [idMap.get(sourceNode.id), sourceNode]));
         copiedNodes.filter((node) => node.type === CanvasNodeType.Drawing).forEach((targetNode) => {
@@ -413,7 +438,8 @@ export function useCanvasNodeOperations({
         });
         if (source.type === CanvasNodeType.Script) setDialogNodeId(null);
         else if (!isFrameNode(source) && source.type !== CanvasNodeType.Drawing) setDialogNodeId(id);
-    }, [cloneDrawingForNode, commitConnections, commitNodes, connectionsRef, nodesRef, selectNodes, setDialogNodeId]);
+        }).catch((error) => message.error(error instanceof Error ? error.message : "复制节点失败"));
+    }, [cloneDrawingForNode, publishCopies, message, connectionsRef, nodesRef, selectNodes, setDialogNodeId]);
 
     const setPrimaryVersion = useCallback((nodeId: string) => {
         const target = nodesRef.current.find((node) => node.id === nodeId);
@@ -435,8 +461,17 @@ export function useCanvasNodeOperations({
         if (!copiedNodes.length) return;
         const copiedConnections = connectionsRef.current.filter((connection) => copyIds.has(connection.fromNodeId) && copyIds.has(connection.toNodeId)).map((connection) => ({ ...connection }));
         clipboardRef.current = { nodes: copiedNodes, connections: copiedConnections };
+        if (copiedNodes.some((node) => node.metadata?.directorDocumentId)) {
+            const scope = getActiveUserScope();
+            const ids = new Set(copiedNodes.map((node) => node.metadata?.directorDocumentId));
+            const documents = structuredClone((useCanvasStore.getState().openProject(projectId)?.directorDocuments || []).filter((document) => ids.has(document.documentId)));
+            const key = `director-clipboard:${scope}`;
+            clipboardRef.current = { ...clipboardRef.current, directorScope: scope, directorSnapshotKey: key, directorDocuments: documents };
+            void localforage.setItem(key, documents).catch(() => message.warning("导演工程仅保留在当前页面剪贴板，离开页面前请完成粘贴"));
+        }
         try {
-            sessionStorage.setItem(CANVAS_NODES_CLIPBOARD_STORAGE_KEY, JSON.stringify(clipboardRef.current));
+            const { directorDocuments: _documents, ...smallClipboard } = clipboardRef.current;
+            sessionStorage.setItem(CANVAS_NODES_CLIPBOARD_STORAGE_KEY, JSON.stringify(smallClipboard));
         } catch {
             // 大型媒体节点可能超过浏览器存储配额，当前页面内仍可正常粘贴。
         }
@@ -460,7 +495,7 @@ export function useCanvasNodeOperations({
             markerWritePendingRef.current = false;
             preferCopiedNodesRef.current = true;
         }
-    }, [connectionsRef, nodesRef]);
+    }, [connectionsRef, nodesRef, projectId, message]);
 
     const copySelectedNodes = useCallback(() => {
         copyNodesToClipboard(new Set(selectedNodeIdsRef.current));
@@ -515,8 +550,7 @@ export function useCanvasNodeOperations({
             if (!nodesRef.current.some((node) => node.id === connection.fromNodeId)) return;
             nextConnections.push({ ...connection, id: nanoid(), toNodeId });
         });
-        commitNodes([...nodesRef.current, ...nextNodes]);
-        commitConnections([...connectionsRef.current, ...nextConnections]);
+        void publishCopies(clipboard.nodes, nextNodes, [...nodesRef.current, ...nextNodes], [...connectionsRef.current, ...nextConnections], clipboard).then(() => {
         const sourceByTargetId = new Map(clipboard.nodes.map((sourceNode) => [idMap.get(sourceNode.id), sourceNode]));
         nextNodes.filter((node) => node.type === CanvasNodeType.Drawing).forEach((targetNode) => {
             const sourceNode = sourceByTargetId.get(targetNode.id);
@@ -527,8 +561,9 @@ export function useCanvasNodeOperations({
         setContextMenu(null);
         const primaryNode = nextNodes.find((node) => !node.parentId);
         setDialogNodeId(primaryNode && !isFrameNode(primaryNode) && primaryNode.type !== CanvasNodeType.Drawing && primaryNode.type !== CanvasNodeType.Script ? primaryNode.id : null);
+        }).catch((error) => message.error(error instanceof Error ? error.message : "粘贴节点失败"));
         return true;
-    }, [cloneDrawingForNode, commitConnections, commitNodes, connectionsRef, getCanvasCenter, nodesRef, selectNodes, setContextMenu, setDialogNodeId]);
+    }, [cloneDrawingForNode, publishCopies, message, connectionsRef, getCanvasCenter, nodesRef, selectNodes, setContextMenu, setDialogNodeId]);
 
     const restoreCopiedNodesFromText = useCallback((value: string) => {
         const isMarker = value.startsWith(CANVAS_NODES_CLIPBOARD_PREFIX);
@@ -539,7 +574,7 @@ export function useCanvasNodeOperations({
             if (!serialized) return false;
             const parsed = JSON.parse(serialized) as Partial<CanvasClipboard>;
             if (!parsed.nodes?.length) return false;
-            clipboardRef.current = { nodes: parsed.nodes, connections: parsed.connections || [] };
+            clipboardRef.current = { nodes: parsed.nodes, connections: parsed.connections || [], directorScope: parsed.directorScope, directorSnapshotKey: parsed.directorSnapshotKey };
             setHasCopiedNodes(true);
             preferCopiedNodesRef.current = true;
             markerWritePendingRef.current = false;

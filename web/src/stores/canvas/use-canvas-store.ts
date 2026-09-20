@@ -11,6 +11,8 @@ import type { CanvasBackgroundMode } from "@/lib/canvas-theme";
 import type { CanvasStarterMode } from "@/lib/canvas/canvas-starter";
 import type { CanvasAssistantSession, CanvasConnection, CanvasNodeData, ViewportTransform } from "@/types/canvas";
 import type { DirectorScene } from "@/types/director";
+import type { DirectorDocumentEnvelope, DirectorBinding, DirectorLegacyArchive } from "@/types/director-document";
+import { copyDirectorDocuments } from "@/lib/canvas/director/document-operations";
 import type { TimelineProject } from "@/types/timeline";
 
 export type CanvasProject = {
@@ -31,6 +33,9 @@ export type CanvasProject = {
     showImageInfo: boolean;
     viewport: ViewportTransform;
     directorScenes: DirectorScene[];
+    directorDocuments?: DirectorDocumentEnvelope[];
+    directorBindings?: DirectorBinding[];
+    directorLegacyArchives?: DirectorLegacyArchive[];
     timeline?: TimelineProject;
 };
 
@@ -43,7 +48,7 @@ type CanvasStore = {
     renameProject: (id: string, title: string) => void;
     deleteProjects: (ids: string[]) => void;
     replaceProjects: (projects: CanvasProject[]) => void;
-    updateProject: (id: string, patch: Partial<Pick<CanvasProject, "projectId" | "nodes" | "connections" | "chatSessions" | "activeChatId" | "starterMode" | "appearance" | "backgroundMode" | "showImageInfo" | "viewport" | "directorScenes" | "timeline">>) => void;
+    updateProject: (id: string, patch: Partial<Pick<CanvasProject, "projectId" | "nodes" | "connections" | "chatSessions" | "activeChatId" | "starterMode" | "appearance" | "backgroundMode" | "showImageInfo" | "viewport" | "directorScenes" | "directorDocuments" | "directorBindings" | "directorLegacyArchives" | "timeline">>) => void;
 };
 
 const initialViewport: ViewportTransform = { x: 0, y: 0, k: 1 };
@@ -466,12 +471,16 @@ export const useCanvasStore = create<CanvasStore>()(
                     showImageInfo: false,
                     viewport: initialViewport,
                     directorScenes: [],
+                    directorDocuments: [],
+                    directorBindings: [],
+                    directorLegacyArchives: [],
                 };
                 set((state) => ({ projects: [project, ...state.projects] }));
                 return id;
             },
             importProject: (source) => {
                 const now = new Date().toISOString();
+                const directorCopy = copyDirectorDocuments(source);
                 const project: CanvasProject = {
                     id: nanoid(),
                     revision: 0,
@@ -479,7 +488,7 @@ export const useCanvasStore = create<CanvasStore>()(
                     title: source.title || "导入画布",
                     createdAt: source.createdAt || now,
                     updatedAt: now,
-                    nodes: source.nodes || [],
+                    nodes: directorCopy.nodes,
                     connections: source.connections || [],
                     chatSessions: source.chatSessions || [],
                     activeChatId: source.activeChatId || null,
@@ -489,6 +498,10 @@ export const useCanvasStore = create<CanvasStore>()(
                     showImageInfo: source.showImageInfo || false,
                     viewport: source.viewport || initialViewport,
                     directorScenes: source.directorScenes || [],
+                    directorDocuments: directorCopy.directorDocuments,
+                    directorBindings: directorCopy.directorBindings,
+                    directorLegacyArchives: directorCopy.directorLegacyArchives,
+                    timeline: source.timeline,
                 };
                 set((state) => ({ projects: [project, ...state.projects] }));
                 return project.id;
@@ -512,6 +525,7 @@ export const useCanvasStore = create<CanvasStore>()(
                 const current = state.projects.find((project) => project.id === id);
                 if (!current) return state;
                 const next = { ...current, ...patch };
+                if (patch.nodes && next.directorBindings) next.directorBindings = next.directorBindings.filter((binding) => patch.nodes!.some((node) => node.id === binding.nodeId));
                 const contentChanged = !sameCanvasContent(current, next);
                 if (!contentChanged && samePersistenceValue(current.viewport, next.viewport)) return state;
                 if (contentChanged) next.updatedAt = new Date().toISOString();

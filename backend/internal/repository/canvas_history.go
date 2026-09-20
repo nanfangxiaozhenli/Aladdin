@@ -43,6 +43,21 @@ func (r *Repository) SaveCanvasWithSnapshot(project *model.CanvasProject, snapsh
 		if err := New(tx).UpsertCanvasProject(&next); err != nil {
 			return err
 		}
+		// Current director dependencies must be ready and owned even on first save
+		// or when the history interval suppresses a snapshot.
+		if len(restoredResourceIDs) > 0 {
+			var resources []model.Resource
+			query := tx.Select("id").Where("id IN ? AND user_id = ? AND status = ?", restoredResourceIDs, project.UserID, model.ResourceStatusReady).Order("id")
+			if r.Dialect() == "postgres" {
+				query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+			}
+			if err := query.Find(&resources).Error; err != nil {
+				return err
+			}
+			if len(resources) != len(restoredResourceIDs) {
+				return ErrCanvasHistoryResourceMissing
+			}
+		}
 		if snapshot == nil {
 			return nil
 		}

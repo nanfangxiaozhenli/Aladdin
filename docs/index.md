@@ -8,6 +8,8 @@
 
 - [云端 Agent 架构优化方案](design/cloud-agent-architecture-optimization.md)：跨端生成合同、引用绑定、审批依赖、报价预算、运行存储与工作上下文的现状审查、分阶段方案和验收门槛（提案，未实施）。
 
+- [导演台 Web 全量替换产品需求](content/docs/overview/director-desk-web-prd.mdx)：以 DirectorDesk 的浏览器编辑能力替换现有导演台，明确完整功能范围、桌面功能排除项、影策集成、旧数据处理与验收标准。实现与验收进行中；配套 [数据集成合同](content/docs/overview/director-desk-web-integration.mdx)、[重构实施合同](plans/director-desk-web-replacement.md)、[核心运行证据](plans/director-desk-web-core-validation.md) 与 [待办](content/docs/progress/todo.mdx)。
+
 - [影策品牌首页](design/story-creation-homepage.md)：六幕电影卷轴、公开入口、故事素材、工作台预览与响应式降级。
 
 - [插件平台与市场演进调研](design/plugin-platform-and-marketplace-research.md)：插件机制代码审计、对外回应、外部 SDK 与隔离运行时、独立插件验收、受控目录到公开市场的分阶段方案（调研建议，未实施）。

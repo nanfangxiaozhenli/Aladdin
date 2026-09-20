@@ -16,7 +16,10 @@ export async function exportCanvasProjects(projects: CanvasProject[], fileName =
             await Promise.all(
                 collectStorageKeys(project).map(async (storageKey) => {
                     const blob = storageKey.startsWith("image:") ? await getImageBlob(storageKey) : await getMediaBlob(storageKey);
-                    if (!blob) return;
+                    if (!blob) {
+                        if (project.directorDocuments?.some((doc) => doc.resources.some((resource) => resource.storageKey === storageKey))) throw Error(`导演工程资源缺失，无法导出完整画布：${storageKey}`);
+                        return;
+                    }
                     const path = `projects/${project.id}/files/${safeFileName(storageKey)}.${fileExtension(blob.type, storageKey)}`;
                     files.push({ storageKey, path, mimeType: blob.type || "application/octet-stream", bytes: blob.size });
                     zipFiles.push({ name: path, data: blob });

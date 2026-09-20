@@ -272,7 +272,6 @@ function InfiniteCanvasPage() {
     const theme = canvasThemes[colorTheme];
     const defaultDrawingEngine = useUserStore((state) => state.drawingEngine.defaultEngine);
     const shortDramaEnabled = useUserStore((state) => state.features.shortDramaEnabled);
-    const directorOnboardingScope = useUserStore((state) => state.user?.id?.trim() || "");
     const nodesRef = useRef<CanvasNodeData[]>([]);
     const [nodes, setNodesState] = useState<CanvasNodeData[]>([]);
     const setNodes = useCallback<Dispatch<SetStateAction<CanvasNodeData[]>>>((value) => {
@@ -361,6 +360,11 @@ function InfiniteCanvasPage() {
         didInitialCenterRef.current = false;
         setNodeStackOrder([]);
     }, [projectId]);
+
+    useEffect(() => {
+        setDirectorNodeId(null);
+        setDirectorTemplateRequest(null);
+    }, [projectId, canvasStorageScope]);
 
     useEffect(() => {
         const nodeIds = new Set(nodes.map((node) => node.id));
@@ -1378,7 +1382,6 @@ function InfiniteCanvasPage() {
     }, [linkedProjectQuery.data?.assetFolders, setNodes]);
 
     const {
-        activeDirectorScene,
         activeNodeId,
         activeScriptNode,
         activeStylePresetId,
@@ -1423,7 +1426,6 @@ function InfiniteCanvasPage() {
         dragPreview,
         collapsingBatchIds,
         addedSkills,
-        directorScenes: currentProject?.directorScenes,
         infoNodeId,
         cropNodeId,
         maskEditNodeId,
@@ -1609,11 +1611,8 @@ function InfiniteCanvasPage() {
         setStylePickerOpen,
     });
 
-    const { applyDirectorOutput, createDirectorShot, openDirectorWorkbench, saveDirectorScene } = useCanvasDirector({
+    const { createDirectorShot, openDirectorWorkbench, directorAccess, openManagedDirector, removeManagedDirector } = useCanvasDirector({
         projectId,
-        domainProjectId: currentProject?.projectId,
-        directorNodeId,
-        directorScenes: currentProject?.directorScenes || [],
         nodesRef,
         connectionsRef,
         getCanvasCenter,
@@ -1622,7 +1621,6 @@ function InfiniteCanvasPage() {
         setSelectedNodeIds,
         setSelectedConnectionId,
         setDirectorNodeId,
-        updateProject,
     });
 
     const {
@@ -2326,7 +2324,7 @@ function InfiniteCanvasPage() {
                     />
                 );
             }
-            if (contentNode.metadata?.directorSceneId) {
+            if ((contentNode.metadata?.directorDocumentId || contentNode.metadata?.directorSceneId) && contentNode.metadata?.directorSceneId) {
                 return (
                     <CanvasDirectorNodePanel
                         node={contentNode}
@@ -2363,7 +2361,6 @@ function InfiniteCanvasPage() {
             createStoryboardFromBatchTable,
             createScriptImageNodes,
             createScriptVideoNodes,
-            currentProject?.directorScenes,
             fillRowsFromConnections,
             focusCanvasImageNode,
             generateBatchRows,
@@ -2616,7 +2613,7 @@ function InfiniteCanvasPage() {
 
                         <CanvasStylePickerModal open={stylePickerOpen} value={activeStylePresetId} applying={styleApplying} onClose={() => setStylePickerOpen(false)} onSelect={selectCanvasStyle} />
 
-                        <CanvasDirectorTemplateModal open={Boolean(directorTemplateRequest)} onClose={() => setDirectorTemplateRequest(null)} onSelect={(templateId) => createDirectorShot(templateId, directorTemplateRequest?.position)} />
+                        <CanvasDirectorTemplateModal open={Boolean(directorTemplateRequest)} onClose={() => setDirectorTemplateRequest(null)} onSelect={(templateId, portable) => createDirectorShot(templateId, directorTemplateRequest?.position, portable)} management={{ documents: currentProject?.directorDocuments || [], bindings: currentProject?.directorBindings || [], nodes, onOpen: openManagedDirector, onDelete: removeManagedDirector }} />
 
                         <div className="relative flex min-h-0 min-w-0 flex-1">
                             <div className="relative min-w-0 flex-1 overflow-hidden">
@@ -2801,7 +2798,7 @@ function InfiniteCanvasPage() {
                                 ) : null}
                             </div>
 
-                            <div className={versions.open ? "hidden" : "contents"}>
+                            <div className={versions.open || directorNodeId ? "hidden" : "contents"}>
                             <CanvasCloudAgentPanel canvasId={projectId} domainProjectId={currentProject?.projectId} nodeCount={nodes.length} references={agentMentionReferences} prefillPrompt={agentPrefillPrompt} open={assistantOpen} onOpen={openAgent} onCollapse={closeAgent} onFocusNode={(nodeId) => {
                                 if (!nodesRef.current.some((node) => node.id === nodeId)) { message.info("该节点已删除或尚未同步到画布"); return; }
                                 focusCanvasNode(nodeId);
@@ -3237,7 +3234,7 @@ function InfiniteCanvasPage() {
                             onVideoInputModeChange={(storyboardVideoInputMode) => activeScriptNode && handleConfigNodeChange(activeScriptNode.id, { storyboardVideoInputMode })}
                         />
 
-                        {directorNodeId && activeDirectorScene ? (
+                        {directorNodeId ? (
                             <Suspense
                                 fallback={
                                     <div className="fixed inset-0 z-[var(--z-toast)] grid place-items-center px-5" style={{ background: theme.canvas.background, color: theme.node.text }}>
@@ -3246,15 +3243,13 @@ function InfiniteCanvasPage() {
                                 }
                             >
                                 <CanvasDirectorWorkbench
-                                    open
-                                    scene={activeDirectorScene}
-                                    imageNodes={nodes.filter((node) => node.type === CanvasNodeType.Image && Boolean(node.metadata?.content))}
+                                    key={`${canvasStorageScope}:${projectId}:${directorNodeId}`}
+                                    canvasId={projectId}
+                                    nodeId={directorNodeId}
+                                    access={directorAccess}
                                     onClose={() => setDirectorNodeId(null)}
-                                    onChange={saveDirectorScene}
-                                    onApply={applyDirectorOutput}
-                                    onDeleteImageNode={(nodeId) => deleteNodes(new Set([nodeId]))}
-                                    onFlush={() => flushCanvasStorePersistence()}
-                                    onboardingScope={directorOnboardingScope}
+                                    onOpenNode={openDirectorWorkbench}
+                                    onCreate={(template, portable) => createDirectorShot(template, undefined, portable, directorNodeId)}
                                 />
                             </Suspense>
                         ) : null}

@@ -63,7 +63,7 @@ description: 从产品功能快速定位主要代码入口
 | 生成 Composer | `web/src/components/canvas/canvas-node-prompt-panel.tsx`、`canvas-config-composer.tsx` |
 | 风格中心、用户风格编辑与项目快照 | `web/src/components/canvas/canvas-style-picker-modal.tsx`、`style-profile-editor-modal.tsx`、`style-asset-binding-modal.tsx`、`web/src/lib/canvas/style-profile.ts`、`web/src/services/api/style-profiles.ts` |
 | 分镜脚本节点 | `web/src/components/canvas/canvas-script-node.tsx` |
-| 3D 导演台 | `web/src/components/canvas/director/` |
+| 3D 导演台 | `web/src/components/canvas/director/` 为 React 宿主，`web/src/lib/canvas/director/core/` 为 DirectorDesk Web 会话与引擎，`web/src/services/director/` 承载外置资源、草稿、保存与回写；后端保护在 `internal/canvas/director_document.go`。合同见 [Web 集成](../overview/director-desk-web-integration.mdx) |
 | 节点生成上下文 | `web/src/components/canvas/canvas-node-generation.ts` |
 | 布局和连线算法 | `web/src/lib/canvas/canvas-layout.ts`、`canvas-frame.ts` |
 | 任务结果回填 | `web/src/lib/canvas/canvas-generation-task-sync.ts` |

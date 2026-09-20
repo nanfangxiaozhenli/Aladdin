@@ -218,6 +218,7 @@ export default function CanvasPage() {
                                 await primeResourceBlobCache(newStorageKey, typedBlob).catch(() => "");
                                 storageKeyMap.set(fileItem.storageKey, { storageKey: newStorageKey, url: newUrl });
                             } catch (uploadErr) {
+                                if ((item.project.directorDocuments || []).some((doc) => doc.resources.some((resource) => resource.storageKey === fileItem.storageKey))) throw uploadErr;
                                 console.warn("上传资源到后端失败，降级保存本地", uploadErr);
                                 const localUrl = await (fileItem.storageKey.startsWith("image:") ? setImageBlob(fileItem.storageKey, typedBlob) : setMediaBlob(fileItem.storageKey, typedBlob));
                                 if (localUrl) {
@@ -250,7 +251,13 @@ export default function CanvasPage() {
                         };
                     };
 
-                    let remappedNodes = (item.project.nodes || []).map(remapNodeMedia);
+                    const imported = useCanvasStore.getState().openProject(importedProjectId)!;
+                    let remappedNodes = imported.nodes.map(remapNodeMedia);
+                    const directorDocuments = imported.directorDocuments?.map((doc) => ({ ...doc, resources: doc.resources.map((resource) => {
+                        const mapped = storageKeyMap.get(resource.storageKey);
+                        if (!mapped?.storageKey.startsWith("resource:")) throw Error(`导演资源未完成上传：${resource.fileName}`);
+                        return { ...resource, storageKey: mapped.storageKey, resourceId: mapped.storageKey.slice("resource:".length) };
+                    }) }));
                     let remappedTimeline = item.project.timeline
                         ? {
                               ...item.project.timeline,
@@ -267,7 +274,7 @@ export default function CanvasPage() {
                               }),
                           }
                         : undefined;
-                    updateProject(importedProjectId, { nodes: remappedNodes, timeline: remappedTimeline });
+                    updateProject(importedProjectId, { nodes: remappedNodes, timeline: remappedTimeline, directorDocuments });
 
                     const assetIdByStorageKey = new Map<string, string>();
                     for (let index = 0; index < remappedNodes.length; index += 1) {

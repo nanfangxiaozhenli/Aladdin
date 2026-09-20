@@ -30,6 +30,12 @@ docs/content/docs/backend/*
 !docs/content/docs/overview/
 docs/content/docs/overview/*
 !docs/content/docs/overview/creative-agent-design.mdx
+# DirectorDesk Web replacement requirements and implementation backlog.
+!docs/content/docs/overview/director-desk-web-prd.mdx
+!docs/content/docs/overview/director-desk-web-integration.mdx
+!docs/content/docs/progress/
+docs/content/docs/progress/*
+!docs/content/docs/progress/todo.mdx
 .env*
 !.env.example
 data/

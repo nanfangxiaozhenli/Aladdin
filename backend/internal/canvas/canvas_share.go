@@ -62,7 +62,7 @@ var publicCanvasForbiddenKeys = map[string]bool{
 }
 
 func (s *Service) CanvasShareStatus(userID string, projectID string) (CanvasShareStatus, error) {
-	if _, err := s.repo.CanvasProjectForUser(userID, projectID); err != nil {
+	if _, err := s.scopedCanvasHistoryProject(userID, projectID); err != nil {
 		return CanvasShareStatus{}, err
 	}
 	share, err := s.repo.CanvasShareForProject(userID, projectID)
@@ -79,7 +79,7 @@ func (s *Service) CreateCanvasShare(userID string, projectID string, req CanvasS
 	if req.ExpiresDays < 0 || req.ExpiresDays > 365 {
 		return CanvasShareStatus{}, kernel.BadAuthRequest("分享有效期必须在 0 到 365 天之间")
 	}
-	if _, err := s.repo.CanvasProjectForUser(userID, projectID); err != nil {
+	if _, err := s.scopedCanvasHistoryProject(userID, projectID); err != nil {
 		return CanvasShareStatus{}, err
 	}
 	share, err := s.repo.CanvasShareForProject(userID, projectID)
@@ -112,7 +112,7 @@ func (s *Service) CreateCanvasShare(userID string, projectID string, req CanvasS
 }
 
 func (s *Service) DeleteCanvasShare(userID string, projectID string) error {
-	if _, err := s.repo.CanvasProjectForUser(userID, projectID); err != nil {
+	if _, err := s.scopedCanvasHistoryProject(userID, projectID); err != nil {
 		return err
 	}
 	return s.repo.DeleteCanvasShare(userID, projectID)
@@ -230,17 +230,20 @@ func publicCanvasProject(project *model.CanvasProject, token string) (map[string
 	}
 	allowedResources := map[string]bool{}
 	result := map[string]any{
-		"id":             kernel.StringValue(source["id"]),
-		"title":          kernel.DefaultString(kernel.StringValue(source["title"]), project.Title),
-		"createdAt":      source["createdAt"],
-		"updatedAt":      source["updatedAt"],
-		"backgroundMode": source["backgroundMode"],
-		"showImageInfo":  source["showImageInfo"],
-		"viewport":       scrubPublicCanvasValue(source["viewport"]),
-		"connections":    publicCanvasConnections(source["connections"]),
-		"chatSessions":   []any{},
-		"activeChatId":   nil,
-		"directorScenes": []any{},
+		"id":                     kernel.StringValue(source["id"]),
+		"title":                  kernel.DefaultString(kernel.StringValue(source["title"]), project.Title),
+		"createdAt":              source["createdAt"],
+		"updatedAt":              source["updatedAt"],
+		"backgroundMode":         source["backgroundMode"],
+		"showImageInfo":          source["showImageInfo"],
+		"viewport":               scrubPublicCanvasValue(source["viewport"]),
+		"connections":            publicCanvasConnections(source["connections"]),
+		"chatSessions":           []any{},
+		"activeChatId":           nil,
+		"directorScenes":         []any{},
+		"directorDocuments":      []any{},
+		"directorBindings":       []any{},
+		"directorLegacyArchives": []any{},
 	}
 	rawNodes, _ := source["nodes"].([]any)
 	nodes := make([]any, 0, len(rawNodes))

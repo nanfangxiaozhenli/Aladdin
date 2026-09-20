@@ -26,3 +26,13 @@ and cloud Agent integrations.
 Third-party packages remain subject to the licenses declared by their
 respective authors. Product names and logos under web/public/icons are the
 property of their respective owners and do not imply endorsement.
+
+The Web director workbench incorporates DirectorDesk 0.4.8 at commit
+eee9234ae38ffc61a7d4576298a0f23739474597, Copyright (c) 2026 DirectorDesk
+contributors, under the MIT License. Its copyright and permission notice
+are preserved in web/src/lib/canvas/director/core/LICENSE. The bundled
+humanoid motion library derives from the Quaternius Universal Animation
+Library Standard collection (CC0-1.0); see the adjacent animation/library/NOTICE.txt.
+The Web adapter uses unmodified Mediabunny 1.55.7 (MPL-2.0), available at
+https://github.com/Vanilagy/mediabunny. See the core THIRD_PARTY.md for the
+dependency and attribution list. No DirectorDesk desktop runtime is included.

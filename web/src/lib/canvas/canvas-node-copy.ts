@@ -49,6 +49,13 @@ function copyStoryboardRow(row: StoryboardRow, idMap: ReadonlyMap<string, string
 // 副本只能继承内容和用户引用，运行中任务、批次及指向源生成结果的关系必须隔离。
 export function isolateCopiedNodeMetadata(node: CanvasNodeData, idMap: ReadonlyMap<string, string>): CanvasNodeMetadata {
     const metadata = resetGenerationTaskMetadata(node.metadata, node.metadata?.content ? "success" : "idle");
+    // The copy transaction assigns new document identities after isolating output slots.
+    if (metadata.directorDocumentId) {
+        delete metadata.directorDocumentId;
+        delete metadata.directorSceneId;
+        delete metadata.directorShotId;
+        delete metadata.directorOutput;
+    }
     delete metadata.generationBatches;
     delete metadata.batchRootId;
     delete metadata.batchChildIds;
@@ -75,6 +82,7 @@ export function isolateCopiedNodeMetadata(node: CanvasNodeData, idMap: ReadonlyM
     metadata.directorPreviewNodeId = remapOwnedNodeId(node.metadata?.directorPreviewNodeId, idMap);
     metadata.directorDepthNodeId = remapOwnedNodeId(node.metadata?.directorDepthNodeId, idMap);
     metadata.directorNormalNodeId = remapOwnedNodeId(node.metadata?.directorNormalNodeId, idMap);
+    metadata.directorClayVideoNodeId = remapOwnedNodeId(node.metadata?.directorClayVideoNodeId, idMap);
 
     const characterViewNodeIds = node.metadata?.characterViewNodeIds;
     const copiedCharacterViewNodeIds = characterViewNodeIds ? {

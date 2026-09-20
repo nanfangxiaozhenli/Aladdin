@@ -21,11 +21,15 @@ const canvasHistoryInterval = 5 * time.Minute
 
 // 浏览器、云端 Agent 和创作任务共用此入口；外层事务仍负责任务和画布的一致性。
 func SaveDocumentWithHistory(repo *repository.Repository, before *model.CanvasProject, after *model.CanvasProject, reason string) error {
+	directorResourceIDs, err := validateDirectorDocument(repo, before, after)
+	if err != nil {
+		return err
+	}
 	snapshot, resourceIDs, err := buildCanvasSnapshot(before, *after, reason)
 	if err != nil {
 		return err
 	}
-	var restoredIDs []string
+	restoredIDs := directorResourceIDs
 	if reason == "before_restore" {
 		refs := map[string]struct{}{}
 		if err := assets.CollectOwnedDocumentReferences(after.PayloadJSON, refs); err != nil {
@@ -94,6 +98,13 @@ func (s *Service) RestoreCanvasHistory(userID string, canvasID, snapshotID strin
 	}
 	var payload map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(item.PayloadJSON), &payload); err != nil {
+		return UserDataSummary{}, err
+	}
+	fullCurrent, err := s.repo.CanvasProjectForUser(userID, canvasID)
+	if err != nil {
+		return UserDataSummary{}, err
+	}
+	if err := prepareDirectorHistoryRestore(payload, fullCurrent.PayloadJSON); err != nil {
 		return UserDataSummary{}, err
 	}
 	// Restore document content while retaining its present ownership and business association.
