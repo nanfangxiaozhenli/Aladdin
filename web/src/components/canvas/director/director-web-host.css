@@ -1,0 +1,12 @@
+.director-web-host { position: fixed; inset: 0; z-index: var(--z-modal); display: flex; flex-direction: column; background: var(--bg); color: var(--fg); }
+.director-web-header { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--bg-secondary); border-bottom: 1px solid var(--border); }
+.director-web-header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.director-web-header [role=status] { flex: 1; font-size: var(--fs-xs); }
+.director-web-engine { flex: 1; min-height: 0; }
+.director-web-archive { margin: auto; max-width: 640px; padding: 24px; }
+.director-web-archive button { margin-right: 12px; }
+.director-web-recovery { padding: 8px 12px; display: flex; gap: 12px; flex-wrap: wrap; }
+.director-web-output { display: block; max-height: 340px; max-width: 100%; margin: auto; object-fit: contain; }
+.director-web-host textarea { display: block; width: 100%; }
+@media (max-width: 760px) { .director-web-header { flex-wrap: wrap; } }
+@media (prefers-reduced-motion: reduce) { .director-web-host * { scroll-behavior: auto; } }

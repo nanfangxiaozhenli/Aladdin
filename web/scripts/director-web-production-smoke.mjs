@@ -1,0 +1,78 @@
+import { unzipSync, strFromU8 } from 'fflate';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export async function directorProductionSmoke({ evaluate, send, assert, out }) {
+    const root=`document.querySelector('[data-testid="director-core-root"]').shadowRoot`;
+    const engine=`window.__directorWebLab.getWorkbench().getEngine()`;
+    const click=action=>evaluate(`${root}.querySelector('[data-act="${action}"]').click()`);
+    const field=(id,value)=>evaluate(`(() => {const e=${root}.querySelector('#${id}');e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    const wait=async expression=>{for(let i=0;i<200;i++){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,100));}throw Error('制作面板条件超时: '+expression);};
+    await evaluate(`window.__directorWebLab.open('bedroom')`);
+    await evaluate(`(() => {window.__productionDownloads=[];const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click,blobs=new Map();URL.createObjectURL=function(blob){const url=create.call(URL,blob);blobs.set(url,blob);return url};HTMLAnchorElement.prototype.click=function(){if(this.download.endsWith('.zip')){window.__productionDownloads.push({name:this.download,blob:blobs.get(this.href)});return}return click.call(this)};window.__restoreProductionDownload=()=>{URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click};})()`);
+    try {
+        await click('production-notes');
+        const actor=await evaluate(`${engine}.project.entities.find(e=>e.kind==='actor').id`);
+        await field('note-actor',actor); await field('note-start','1'); await field('note-end','3');
+        await field('note-story','角色走向窗边'); await field('note-dialogue','窗外有人。'); await field('note-emotion','警觉'); await click('production-save-note');
+        assert(await evaluate(`${engine}.project.production.notes.some(n=>n.actorId===${JSON.stringify(actor)}&&n.start===1&&n.end===3&&n.dialogue==='窗外有人。')`),'制作备注保留角色、时间与对白');
+        await click('production-references');
+        await evaluate(`(async()=>{const canvas=document.createElement('canvas');canvas.width=4;canvas.height=4;const c=canvas.getContext('2d');c.fillStyle='#456abc';c.fillRect(0,0,4,4);const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));const transfer=new DataTransfer();transfer.items.add(new File([blob],'人物参考.png',{type:'image/png'}));const input=${root}.querySelector('#production-reference-file');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+        await wait(`${engine}.project.references.length===1 && !${root}.querySelector('#production-reference-file').disabled`);
+        const ref=await evaluate(`${engine}.project.references[0].id`);
+        await field('production-actor',actor); await field('production-reference',ref); await field('production-scene-reference',ref); await click('production-add-scene-reference');
+        assert(await evaluate(`${engine}.project.entities.find(e=>e.id===${JSON.stringify(actor)}).reference===${JSON.stringify(ref)} && ${engine}.project.production.sceneReferenceIds.includes(${JSON.stringify(ref)})`),'新上传图片可关联角色和场景');
+        await click('production-delivery'); await click('production-prompt'); await field('production-prompt-text','第一场手工文稿：保留警觉表演。'); await click('close-modal');
+        await click('sequence-open'); await field('sequence-new-name','第二场制作验收'); await click('sequence-copy');
+        await click('production-notes'); await click('production-prompt'); await field('production-prompt-text','第二场手工文稿：人物回应。'); await click('close-modal');
+        const original=await evaluate(`window.__directorWebLab.getWorkbench().getDocument().scenes[0].state.production.promptText`);
+        assert(original==='第一场手工文稿：保留警觉表演。','复制戏段后各场手工提示词独立');
+        await evaluate(`(() => {const e=${root}.querySelector('[data-field="pos.0"]');e.value='0.25';e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+        assert(await evaluate(`${engine}.project.production.promptText==='第二场手工文稿：人物回应。'`),'编排修改不静默覆盖手工提示词');
+        await click('production-notes'); await click('production-delivery'); await field('production-fixed-prompt','固定风格要求');
+        await evaluate(`${root}.querySelector('#production-with-video').checked=false`);
+        await click('production-export-bundle'); await wait(`window.__productionDownloads.length===1`);
+        const bytes=await evaluate(`window.__productionDownloads[0].blob.arrayBuffer().then(buffer=>Array.from(new Uint8Array(buffer)))`);
+        writeFileSync(join(out,'production-bundle.zip'),new Uint8Array(bytes));
+        const entries=unzipSync(new Uint8Array(bytes)), json=name=>JSON.parse(strFromU8(entries[name]));
+        const manifest=json('素材对应关系.json'), notes=json('剧情备注.json'), portable=json(Object.keys(entries).find(n=>n.endsWith('.director')));
+        assert(portable.version===3&&portable.scenes.length===2&&manifest.sceneId===portable.activeSceneId&&manifest.promptFiles.length===2,'真实下载 ZIP 含全工程与逐场提示词，媒体范围明确');
+        assert(manifest.characters.some(c=>c.id===actor&&c.referenceId===ref&&entries[c.file])&&notes.some(n=>n.actorId===actor&&n.start===1&&n.end===3),'素材包角色图片与剧情时间关系一致');
+        assert(manifest.video===null&&!Object.keys(entries).some(n=>/\.(mp4|webm)$/.test(n))&&manifest.promptFiles.every(p=>entries[p.file]),'不含视频选项生效，已填写逐场文稿均落盘');
+        await click('close-modal'); await click('project'); await click('resource-statistics');
+        assert(await evaluate(`${root}.querySelector('#statistics-scene').textContent.includes('共享后几何体')`),'资源统计面板显示真实场景资源');
+        await click('close-modal'); await click('project'); await click('scene-reuse-open');
+        const beforeReuse=await evaluate(`JSON.stringify(${engine}.project)`);
+        const selectReuse=()=>evaluate(`(() => {const transfer=new DataTransfer();transfer.items.add(new File([JSON.stringify(window.__directorWebLab.getWorkbench().getDocument())],'场景模板.director',{type:'application/json'}));const input=${root}.querySelector('#scene-reuse-file');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+        await selectReuse(); await wait(`!!${root}.querySelector('[data-act="scene-reuse-apply"]')&&!${root}.querySelector('[data-act="scene-reuse-apply"]').disabled`);
+        await click('scene-reuse-cancel');
+        assert(await evaluate(`JSON.stringify(${engine}.project)` )===beforeReuse,'读取场景模板后取消不改当前工程');
+        await click('project'); await click('scene-reuse-open'); await selectReuse();
+        await wait(`!!${root}.querySelector('[data-act="scene-reuse-apply"]')&&!${root}.querySelector('[data-act="scene-reuse-apply"]').disabled`);
+        await field('scene-offset-0','10'); await click('scene-reuse-apply');
+        await wait(`!${root}.querySelector('[data-act="scene-reuse-apply"]')`);
+        const merged=await evaluate(`({ids:${engine}.project.entities.map(e=>e.id),references:${engine}.project.references.length})`);
+        assert(merged.ids.length>JSON.parse(beforeReuse).entities.length&&new Set(merged.ids).size===merged.ids.length&&merged.references===1,'场景复用重建对象身份并去重复用图片资源');
+        await click('undo'); assert(await evaluate(`JSON.stringify(${engine}.project)`)===beforeReuse,'场景插入一次撤销恢复完整工程');
+        await evaluate(`${root}.querySelector('[data-select="${actor}"]').click()`);
+        const beforeRecording=await evaluate(`JSON.stringify(${engine}.project.entities.find(e=>e.id===${JSON.stringify(actor)}))`);
+        const record=async finish=>{
+            await evaluate(`${root}.querySelector('#model-control-open').click()`);
+            await evaluate(`${root}.querySelector('#model-control-start').click()`);
+            await send('Input.dispatchKeyEvent',{type:'keyDown',key:'w',code:'KeyW',windowsVirtualKeyCode:87});
+            await new Promise(resolve=>setTimeout(resolve,1200));
+            const status=await evaluate(`({text:${root}.querySelector('#model-control-status').textContent,focus:${root}.activeElement?.tagName,path:${engine}.project.entities.find(e=>e.id===${JSON.stringify(actor)}).path})`);
+            await send('Input.dispatchKeyEvent',{type:'keyUp',key:'w',code:'KeyW',windowsVirtualKeyCode:87});
+            await send('Input.dispatchKeyEvent',{type:'keyDown',key:finish,code:finish,windowsVirtualKeyCode:finish==='Enter'?13:27});
+            await send('Input.dispatchKeyEvent',{type:'keyUp',key:finish,code:finish,windowsVirtualKeyCode:finish==='Enter'?13:27});
+            return status;
+        };
+        await record('Escape');
+        assert(await evaluate(`JSON.stringify(${engine}.project.entities.find(e=>e.id===${JSON.stringify(actor)}))`)===beforeRecording,'真实键盘录制取消保留原走位与动作');
+        const recordingStatus=await record('Enter');
+        const recorded=await evaluate(`${engine}.project.entities.find(e=>e.id===${JSON.stringify(actor)})`);
+        assert(recorded.path?.points.length>=2&&recorded.clips.some(c=>c.action==='walk')&&JSON.stringify(recorded)!==beforeRecording,'真实 WASD 录制生成可编辑路径和动作',{recordingStatus,path:recorded.path,clips:recorded.clips});
+        await click('undo'); assert(await evaluate(`JSON.stringify(${engine}.project.entities.find(e=>e.id===${JSON.stringify(actor)}))`)===beforeRecording,'键盘录制作为单次事务撤销');
+        return {files:Object.keys(entries),notes:notes.length,scenes:portable.scenes.length};
+    } finally {await evaluate('window.__restoreProductionDownload()');}
+}

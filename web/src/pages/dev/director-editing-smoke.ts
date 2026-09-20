@@ -1,0 +1,53 @@
+import type { DirectorWorkbench } from "@/lib/canvas/director/core/workbench";
+
+export async function directorEditingSmoke(handle: DirectorWorkbench, root: ShadowRoot) {
+    const engine = handle.getEngine();
+    const evidence: string[] = [];
+    const check = (value: unknown, label: string) => { if (!value) throw Error(label); evidence.push(label); };
+    const click = (action: string) => { const button = root.querySelector<HTMLButtonElement>(`[data-act="${action}"]`); if (!button || button.disabled) throw Error("命令不可用：" + action); button.click(); };
+    const field = (selector: string, value: string, event: string) => {
+        const input = root.querySelector<HTMLInputElement>(selector);
+        if (!input || input.disabled) throw Error("参数不可编辑：" + selector);
+        input.value = value; input.dispatchEvent(new Event(event, { bubbles: true })); return input;
+    };
+    const actor = engine.project.entities.find(item => item.id === engine.selected)!;
+    const position = () => engine.project.entities.find(item => item.id === actor.id)!.position[0];
+    const initialX = position();
+    field('[data-field="pos.0"]', String(initialX + 1), "input");
+    field('[data-field="pos.0"]', String(initialX + 1), "change");
+    check(position() === initialX + 1, "数值编辑更新真实场景");
+    click("undo"); check(position() === initialX, "一次撤销恢复整次数值事务");
+    click("redo"); check(position() === initialX + 1, "重做恢复数值事务");
+    const pending = field('[data-field="pos.0"]', String(initialX + 2), "input");
+    pending.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, composed: true }));
+    check(position() === initialX + 1, "Esc 取消未完成参数事务");
+    field('[data-field="pos.0"]', String(initialX + 3), "input");
+    window.dispatchEvent(new Event("blur"));
+    check(position() === initialX + 1, "窗口失焦取消未完成参数事务");
+    field('[data-field="locked"]', "true", "change");
+    const lockedInput = root.querySelector<HTMLInputElement>('[data-field="pos.0"]')!;
+    check(lockedInput.disabled && engine.project.entities.find(item => item.id === actor.id)!.locked, "锁定对象禁用位置输入");
+    lockedInput.value = String(initialX + 4); lockedInput.dispatchEvent(new Event("change", { bubbles: true }));
+    check(position() === initialX + 1, "锁定对象拒绝绕过禁用控件的参数修改");
+    field('[data-field="locked"]', "false", "change");
+    click("sequence-open");
+    check(root.querySelector<HTMLButtonElement>('[data-act="sequence-delete"]')?.disabled, "最后一个戏段不可删除");
+    field("#sequence-new-name", "复制戏段", "input"); click("sequence-copy");
+    check(handle.getDocument().scenes.length === 2, "完整复制生成第二戏段");
+    const beforeInheritance = handle.getDocument(), second = beforeInheritance.activeSceneId;
+    click("sequence-open"); field("#sequence-new-name", "末帧接拍", "input"); click("sequence-inherit");
+    for (let i = 0; i < 600 && handle.getDocument().scenes.length !== 3; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+    const inherited = handle.getDocument();
+    check(inherited.scenes.length === 3 && inherited.activeSceneId !== second, "从真实输出末帧创建第三戏段");
+    check(JSON.stringify(inherited.scenes.find(item => item.id === second)) === JSON.stringify(beforeInheritance.scenes.find(item => item.id === second)), "接拍不改写来源戏段");
+    const third = inherited.activeSceneId;
+    click("sequence-open"); click("sequence-up");
+    check(handle.getDocument().scenes[1].id === third, "戏段上移后顺序正确");
+    click("sequence-open"); click("sequence-delete"); click("sequence-confirm-delete");
+    check(handle.getDocument().scenes.length === 2, "删除戏段后其他场景保留");
+    click("undo"); check(handle.getDocument().scenes.length === 3, "撤销恢复已删除戏段");
+    const switcher = root.querySelector<HTMLSelectElement>("#scene-switch")!;
+    switcher.value = second; switcher.dispatchEvent(new Event("change", { bubbles: true }));
+    check(handle.getSceneId() === second, "戏段下拉选择切换真实场景");
+    return evidence;
+}

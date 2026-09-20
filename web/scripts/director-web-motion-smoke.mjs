@@ -1,0 +1,46 @@
+import { directorRigFixture } from './director-rig-fixture.mjs';
+
+export async function directorMotionSmoke({evaluate,assert}) {
+    const root=`document.querySelector('[data-testid="director-core-root"]').shadowRoot`,engine=`window.__directorWebLab.getWorkbench().getEngine()`;
+    const click=selector=>evaluate(`${root}.querySelector(${JSON.stringify(selector)}).click()`);
+    const field=(selector,value)=>evaluate(`(()=>{const e=${root}.querySelector(${JSON.stringify(selector)});e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    const wait=async expression=>{for(let i=0;i<240;i++){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,100));}throw Error('动作验收条件超时: '+expression);};
+    await evaluate(`window.__directorWebLab.open('bedroom','motion-account-a')`);
+    await click('[data-act="user-motion-library"]');await wait(`!!${root}.querySelector('#user-motion-files')`);
+    const fixture=JSON.stringify(directorRigFixture());
+    await evaluate(`(()=>{const transfer=new DataTransfer();transfer.items.add(new File([${JSON.stringify(fixture)}],'original-rig.gltf',{type:'model/gltf+json'}));const input=${root}.querySelector('#user-motion-files');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await wait(`${root}.querySelector('#user-motion-status')?.textContent.includes('映射完整')`);
+    assert(await evaluate(`${root}.querySelector('#user-motion-status').textContent.includes('15 个骨骼')`),'真实外部蒙皮模型与原生动画导入，15 个骨骼自动映射');
+    await click('[data-user-motion-tab="rig"]');await field('#uml-part','leftHand');
+    const hand=await evaluate(`${root}.querySelector('#uml-bone').value`);
+    await field('#uml-bone','');
+    assert(await evaluate(`${root}.querySelector('#user-motion-apply').disabled`),'缺失必要骨骼映射时禁止应用');
+    await field('#uml-bone',hand);
+    assert(await evaluate(`!${root}.querySelector('#user-motion-apply').disabled`),'显式补齐骨骼映射后允许应用');
+    await click('#user-motion-save');await wait(`${root}.querySelectorAll('[data-user-motion-id]').length===1`);
+    await click('[data-act="close-modal"]');
+    await evaluate(`window.__directorWebLab.open('bedroom','motion-account-b')`);
+    await click('[data-act="user-motion-library"]');await wait(`!!${root}.querySelector('#user-motion-list')`);
+    assert(await evaluate(`${root}.querySelectorAll('[data-user-motion-id]').length===0`),'切换独立账号 scope 后动作收藏列表隔离');
+    await click('[data-act="close-modal"]');
+    await evaluate(`window.__directorWebLab.open('bedroom','motion-account-a')`);
+    await click('[data-act="user-motion-library"]');await wait(`${root}.querySelectorAll('[data-user-motion-id]').length===1`);
+    await click('[data-user-motion-id]');await wait(`${root}.querySelector('#user-motion-apply')&&!${root}.querySelector('#user-motion-apply').disabled`);
+    await click('#user-motion-apply');await wait(`!${root}.querySelector('#user-motion-apply')`);
+    const applied=await evaluate(`${engine}.project.entities.find(e=>e.clips.some(c=>c.retarget))`);
+    assert(Boolean(applied?.clips.some(c=>c.retarget)),'收藏动作通过真实面板应用到人形人物并嵌入资源');
+    const clip=applied.clips.find(c=>c.retarget);
+    const sample=()=>evaluate(`(()=>{const engine=${engine},rig=engine.rigs.get(${JSON.stringify(applied.id)});const snapshot=t=>{engine.sample(t);engine.render(true);return JSON.stringify(Object.values(rig.joints).map(j=>j.quaternion.toArray()))};return [snapshot(${clip.start+.2}),snapshot(${clip.start+.5}),snapshot(${clip.start+.2})];})()`);
+    const motion=await sample();
+    assert(motion[0]!==motion[1]&&motion[0]===motion[2],'实际骨架随源动作变化且任意跳帧采样确定');
+    const before=await evaluate(`JSON.stringify(window.__directorWebLab.getWorkbench().getDocument())`);
+    await click('[data-act="user-motion-library"]');await wait(`!!${root}.querySelector('[data-user-motion-id]')`);
+    await click('[data-user-motion-id]');await wait(`!${root}.querySelector('#user-motion-delete').disabled`);
+    await click('#user-motion-delete');await wait(`${root}.querySelectorAll('[data-user-motion-id]').length===0`);
+    await click('[data-act="close-modal"]');
+    assert(await evaluate(`JSON.stringify(window.__directorWebLab.getWorkbench().getDocument())`)===before&&JSON.stringify(await sample())===JSON.stringify(motion),'删除本机收藏不改工程，已应用动作仍正常采样');
+    await evaluate(`(()=>{const transfer=new DataTransfer();transfer.items.add(new File([${JSON.stringify(before)}],'saved-motion.director',{type:'application/json'}));const input=${root}.querySelector('#project-file');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await wait(`${root}.textContent.includes('项目已导入，可以继续编辑')`);
+    assert(JSON.stringify(await sample())===JSON.stringify(motion),'删除收藏后便携工程重开仍保留模型与动作播放');
+    return {bones:15,nativeAnimation:'OriginalArmWave',scopes:['motion-account-a','motion-account-b']};
+}
