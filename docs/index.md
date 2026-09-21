@@ -4,6 +4,8 @@
 
 ## 设计沉淀
 
+- [项目剪辑页接入方案](plans/easycut-editor-integration.md)：EasyCut 核心在真实项目路由内的挂载、素材读取、账号/项目草稿隔离、导出与来源许可边界；[待测试](content/docs/progress/pending-test.mdx)记录未完成的真实浏览器验收。
+
 - [画布 Agent 外观与 Live2D](content/docs/backend/canvas-agent-appearance.mdx)：独立助手名称、文案模板、模型包边界、Core 部署和验收要求。
 
 - [云端 Agent 架构优化方案](design/cloud-agent-architecture-optimization.md)：跨端生成合同、引用绑定、审批依赖、报价预算、运行存储与工作上下文的现状审查、分阶段方案和验收门槛（提案，未实施）。
