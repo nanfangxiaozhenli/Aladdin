@@ -368,7 +368,12 @@ export type RuntimePolicySetting = {
 };
 
 export function getAuthSettings() {
-    return http.get<{ firstUser: boolean; registrationEnabled: boolean; linuxdoEnabled: boolean; emailEnabled: boolean; emailCodeRequired: boolean }>("/auth/settings");
+    return http.get<{ firstUser: boolean; registrationEnabled: boolean; linuxdoEnabled: boolean; emailEnabled: boolean; emailCodeRequired: boolean; newApiEnabled: boolean }>("/auth/settings");
+}
+
+export function newAPILoginURL(next: string) {
+    const base = String(apiBaseURL).replace(/\/$/, "");
+    return `${base}/auth/newapi/start?next=${encodeURIComponent(next)}`;
 }
 
 export function linuxDOLoginURL(next: string) {

@@ -9,9 +9,8 @@ button:hover:enabled{background:var(--director-sequencer-surface-raised)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--mint);outline-offset:1px}
 input[type=range]{accent-color:var(--mint);min-width:0}
 button.primary{background:var(--director-accent);color:var(--director-on-accent);font-weight:600}
+button.primary:hover:enabled{background:var(--director-accent-hover)}
 .top{display:flex;align-items:center;padding:0 9px;gap:16px}
-.brand{display:flex;align-items:center;gap:9px;font-size:17px}
-.brand span{font-size:11px;color:var(--muted);margin-left:12px}
 .project{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .top-actions{display:flex;gap:8px;align-items:center;margin-left:auto;flex-shrink:0}
 .local{font-size:11px;color:var(--muted)}
@@ -114,7 +113,7 @@ a{color:var(--mint)}
 @container(max-width:1050px){.workspace{grid-template-columns:200px minmax(160px,1fr) 220px}
 .asset-grid{grid-template-columns:1fr 1fr}
 .asset img{height:65px}
-.preview-note,.brand span,#selection{display:none}
+.preview-note,#selection{display:none}
 }
 /* 实测剪映后的布局调整：覆盖层在上、视频在下，参数集中在导出面板。 */
 .library-toolbar input[type=search]{width:100%;min-width:0;background:var(--director-workspace-bg);border:1px solid var(--director-sequencer-surface-raised);border-radius:4px;padding:7px 9px;color:var(--director-dock-fg-strong);font-size:11px}
@@ -186,7 +185,7 @@ dialog header button{background:none;font-size:20px}
 
 .library-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));height:auto;min-height:61px;overflow:visible;flex-shrink:0}
 .library-tabs button{min-width:0;min-height:52px;padding:5px 2px;white-space:nowrap}
-.transition-marker{position:absolute;top:18px;transform:translateX(-50%);z-index:4;padding:3px 6px;background:var(--director-dock-active-surface);border:1px solid var(--director-accent);color:white}
+.transition-marker{position:absolute;top:18px;transform:translateX(-50%);z-index:4;padding:3px 6px;background:var(--director-dock-active-surface);border:1px solid var(--director-accent);color:var(--director-dock-fg-strong)}
 #library-effects .label,#library-transitions .label{margin-top:18px}
 #effect-strength{width:100%}
 
@@ -235,7 +234,6 @@ dialog header button{background:none;font-size:20px}
   .editor-root[data-mobile-panel=none]{grid-template-rows:44px minmax(100px,1fr) minmax(120px,1fr) 0 48px 20px}
 
   .top{grid-row:1;height:auto;padding:0 4px;gap:6px;min-width:0}
-.brand{font-size:15px;gap:3px;flex-shrink:0}
 .top-actions{gap:4px;flex-wrap:nowrap;min-width:0}
 .top-actions button{padding:7px 6px;min-height:36px;font-size:11px}
 

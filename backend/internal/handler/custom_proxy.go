@@ -55,6 +55,10 @@ func proxyCustomRelayRequest(c *gin.Context, policy service.RuntimeRequestPolicy
 }
 
 func proxyCustomRelayRequestWithService(c *gin.Context, policy service.RuntimeRequestPolicy, svc *service.Service) {
+	if service.NewAPIWalletEnabled() && c.Request.Method != http.MethodGet {
+		fail(c, http.StatusServiceUnavailable, errors.New("统一钱包模型调用暂不可用；未向上游提交请求"))
+		return
+	}
 	target, err := service.ValidateCustomRelayURL(c.GetHeader("X-Canvas-Upstream-URL"))
 	if err != nil {
 		failService(c, err)

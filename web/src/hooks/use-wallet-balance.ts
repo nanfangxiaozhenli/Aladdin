@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { getWallet, type WalletSummary } from "@/services/api/wallet";
+import { getWallet, type LocalWalletSummary } from "@/services/api/wallet";
 
 // 余额不是页面心跳数据。工作区内多个位置共享同一个 Query，只在首次进入、显式
 // wallet:updated 事件或用户主动刷新时访问服务端，避免常驻布局产生永久轮询。
@@ -9,8 +9,8 @@ const WALLET_STALE_TIME_MS = 5 * 60_000;
 const walletBalanceQueryKey = (userId: string) => ["wallet-balance", userId] as const;
 
 export type WalletSnapshot = {
-    availableMicrocredits: number;
-    policy: WalletSummary["policy"];
+    availableMicrocredits: number | null;
+    policy: LocalWalletSummary["policy"] | null;
 };
 
 export function useWalletBalance(userId?: string, enabled = true) {
@@ -22,6 +22,7 @@ export function useWalletBalance(userId?: string, enabled = true) {
         enabled: Boolean(activeUserId),
         queryFn: async (): Promise<WalletSnapshot> => {
             const wallet = await getWallet(1, 1);
+            if ("external" in wallet) return { availableMicrocredits: null, policy: null };
             if (wallet.account.userId !== activeUserId) throw new Error("积分账户与当前用户不一致");
             return { availableMicrocredits: wallet.account.availableMicrocredits, policy: wallet.policy };
         },

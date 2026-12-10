@@ -27,7 +27,7 @@ export type CreditLedgerEntry = {
     createdAt: string;
 };
 
-export type WalletSummary = {
+export type LocalWalletSummary = {
     account: CreditAccount;
     entries: CreditLedgerEntry[];
     total: number;
@@ -39,6 +39,16 @@ export type WalletSummary = {
         checkedInToday: boolean;
     };
 };
+
+export type ExternalWalletSummary = {
+    external: {
+        available_quota: number;
+        used_quota: number;
+        currency: "new-api-quota";
+    };
+};
+
+export type WalletSummary = LocalWalletSummary | ExternalWalletSummary;
 
 export type CreditPolicy = {
     signupBonusMicrocredits: number;

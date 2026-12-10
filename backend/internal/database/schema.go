@@ -27,6 +27,8 @@ func Models() []any {
 		&model.User{},
 		&model.AuthSession{},
 		&model.UserIdentity{},
+		&model.ExternalIdentity{},
+		&model.NewAPIRelaySubmission{},
 		&model.OAuthState{},
 		&model.EmailVerificationCode{},
 		&model.ModelChannel{},

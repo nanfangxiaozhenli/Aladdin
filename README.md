@@ -2,32 +2,64 @@
   <img src="web/public/logo.svg" width="88" alt="影策 logo">
 </p>
 
-<h1 align="center">影策</h1>
+<h1 align="center">Aladdin</h1>
 
-<p align="center">让一个故事，从文字走向银幕</p>
+<p align="center">影策二开版，让一个故事从文字走向银幕</p>
 
 <p align="center">
-  <a href="https://github.com/ddcat-ai/open-ai-canvas">GitHub</a> ·
+  <a href="https://github.com/nanfangxiaozhenli/Aladdin">Aladdin GitHub</a> ·
+  <a href="https://github.com/ddcat-ai/open-ai-canvas">上游影策</a> ·
+  <a href="https://aladdinapi.top/">Aladdin 个人中转站</a> ·
   <a href="docs/content/docs/overview/features.mdx">功能</a> ·
   <a href="docs/content/docs/overview/quick-start.mdx">文档</a> ·
   <a href="SECURITY.md">安全策略</a>
 </p>
 
-影策是一个开源的 AI 影视与短剧创作工作台：用自由画布组织创作，用结构化工作流管理剧本、角色、场景和分镜，并通过统一的任务系统完成图片、视频、音频与文本生成。
+Aladdin 是基于 [影策 open-ai-canvas](https://github.com/ddcat-ai/open-ai-canvas) 的二次开发版本，面向 AI 影视与短剧创作。它保留影策的自由画布、项目、素材、任务和插件体系，并将更适合当前创作流程的导演台、剪辑工作台和个人中转站接入到同一个产品中。
 
 > 项目仍在快速开发，数据结构和外部接口可能调整。默认适合个人、本地或可信环境部署；未经安全配置，不要直接作为公网多人服务使用。
 
-在线演示：[https://ddcat.pronhubcn.com](https://ddcat.pronhubcn.com)
+## Aladdin 二开内容
 
-账号/密码：test/test123456
+### 3D 导演台
+
+画布中的导演台工作流改为集成 [DirectorDesk](https://github.com/mangfufu/director-desk) 的 Web 核心，并由 Aladdin 宿主负责账号、画布、工程保存和资源同步。当前入口支持场景与资产搭建、人物动作与走位、摄影机、灯光、时间轴、镜头预览、提示词和参考视频导出。
+
+DirectorDesk 的迁入版本、文件清单和本地适配范围记录在 [`UPSTREAM.json`](web/src/lib/canvas/director/core/UPSTREAM.json) 与 [`THIRD_PARTY.md`](web/src/lib/canvas/director/core/THIRD_PARTY.md)，MIT 许可副本保存在 [`web/src/lib/canvas/director/core/LICENSE`](web/src/lib/canvas/director/core/LICENSE)。
+
+### EasyCut 剪辑工作台
+
+原剪辑功能替换为 [EasyCut（剪易）](https://github.com/chengxs1994/EasyCut) 的浏览器剪辑核心。Aladdin 增加了项目素材和个人资产导入、视频/音频/图片筛选、账号作用域草稿、项目隔离、时间线编辑、文本与覆盖轨道、特效与转场以及本地预览和导出。独立剪辑入口为 `/editor`，项目剪辑仍从项目详情进入。
+
+EasyCut 的来源、修改范围和第三方依赖记录在 [`web/src/components/editor/easycut/licenses/NOTICE.md`](web/src/components/editor/easycut/licenses/NOTICE.md)。对应代码遵循 EasyCut 的[剪易源码可见及在线服务限制许可证 1.1](web/src/components/editor/easycut/licenses/EASYCUT-LICENSE.txt)，许可证文件和修改说明随仓库保留。
+
+### 统一账号、余额和模型中转
+
+Aladdin 可以将 [Aladdin 个人中转站](https://aladdinapi.top/) 作为统一身份和钱包服务。启用 `CANVAS_AUTH_PROVIDER=newapi` 后，用户在个人中转站完成登录，Aladdin 后端通过一次性授权码交换外部身份并签发自己的会话，两个站点不共享浏览器 Cookie。
+
+在统一账号模式下，个人中转站是余额、充值、签到和模型计费的权威来源。Aladdin 通过服务端接口读取用户余额，按授权目录动态获取可用模型，并通过服务端中转调用当前已开放的模型协议。影策本地积分写入和本地模型扣费入口会关闭，避免一次请求产生两套账单。模型是否展示和可调用，以个人中转站返回的目录、健康状态和协议能力为准。
+
+统一账号模式需要在后端环境配置服务端凭据。密钥只能放在后端环境或密钥管理器，不得写入浏览器、URL、画布数据或任务正文。
+
+```dotenv
+CANVAS_AUTH_PROVIDER=newapi
+CANVAS_NEWAPI_BASE_URL=https://aladdinapi.top
+CANVAS_NEWAPI_ISSUER=https://aladdinapi.top
+CANVAS_NEWAPI_CLIENT_ID=canvas-server
+CANVAS_NEWAPI_CLIENT_SECRET=<仅保存于服务端的客户端密钥>
+CANVAS_NEWAPI_REDIRECT_URI=https://<影策部署域名>/api/auth/newapi/callback
+CANVAS_NEWAPI_RELAY_MAX_QUOTA=<服务端委托额度上限>
+```
+
+个人中转站需要为 Aladdin 配置对应的服务端集成接口和回调地址。未启用统一账号时，项目仍可按原有本地账号、渠道和积分配置运行。
 
 ## 核心能力
 
 - **自由画布**：节点、连线、框选、缩放、小地图、撤销重做、导入导出和只读分享。
-- **影视创作工作流**：剧本、角色、场景、风格板、参考素材、结构化分镜和 3D 导演台。
+- **影视创作工作流**：剧本、角色、场景、风格板、参考素材、结构化分镜和 Aladdin 导演台。
 - **多媒体生成**：文本、图片、视频、音频任务，支持参考图、首尾帧、运镜、续写、局部修改和批量生成。
 - **任务与素材管理**：异步队列、进度与日志、取消/重试、素材库、资源引用校验和登录后的跨设备同步。
-- **时间线剪辑**：片段编排、拆分、修剪、字幕转写和服务端成片导出，并支持插件化编辑面板。
+- **时间线剪辑**：基于 EasyCut 的本地浏览器编辑器，支持片段编排、拆分、修剪、文字、音频、贴纸、特效、转场和导出。
 - **云端 Agent**：支持持久化对话、画布摘要和流式事件回放；当前为只读阶段，真实环境能力以文档和验收清单为准。
 - **Agent 技能生态**：内置技能覆盖生产流程；社区技能库 [judian-skills](https://github.com/itsWyatt-K/judian-skills) 补充生成前方法论（短剧节奏校准、提示词组装与质检、图/视频反推、UGC 与广告链路、MiniMax H3 官方规范、FLUX.2 资产图与视觉决策转换层，共 72 个，MIT/Apache-2.0/CC-BY-4.0 许可蒸馏并逐卡署名）。安装：技能页 → 安装技能 → GitHub 标签 → 仓库地址填 `https://github.com/itsWyatt-K/judian-skills`，子目录填 `skills/drama/onlyshot-redfruit-7beats` 这类技能路径。
 - **管理与渠道**：系统渠道、逻辑模型、用量/积分、功能开关、对象存储、响应拦截和管理后台。
@@ -45,8 +77,8 @@
 ### 宿主机启动
 
 ```bash
-git clone https://github.com/ddcat-ai/open-ai-canvas.git
-cd open-ai-canvas
+git clone https://github.com/nanfangxiaozhenli/Aladdin.git
+cd Aladdin
 
 # 使用 Git 忽略的目录保存本地开发数据和缓存
 mkdir -p .local/project-workbench-debug .local/cache/go-build .local/cache/go-mod
@@ -117,13 +149,15 @@ docker compose -f docker-compose.local.yml up -d --build
 适用于 Linux 云服务器。脚本会安装 Docker、拉取源码、生成受保护的 `.env`，并启动 PostgreSQL、Redis、后端和网页：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ddcat-ai/open-ai-canvas/main/scripts/install-server.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/nanfangxiaozhenli/Aladdin/cut/scripts/install-server.sh | \
+  sudo env REPOSITORY_URL=https://github.com/nanfangxiaozhenli/Aladdin.git \
+  REPOSITORY_REF=cut INSTALL_DIR=/opt/aladdin bash
 ```
 
-默认访问 `http://服务器IP:3000`。更新或排查：
+默认访问 `http://服务器IP:3000`。上面的命令使用 Aladdin 的 `cut` 分支和 `/opt/aladdin` 目录。更新或排查：
 
 ```bash
-cd /opt/open-ai-canvas
+cd /opt/aladdin
 sudo docker compose --env-file .env \
   -f docker-compose.deploy.yml -f docker-compose.build.yml ps
 sudo docker compose --env-file .env \
@@ -135,10 +169,13 @@ sudo docker compose --env-file .env \
 不需要源码时，可使用镜像部署脚本：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ddcat-ai/open-ai-canvas/main/scripts/install-server-image.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/nanfangxiaozhenli/Aladdin/cut/scripts/install-server-image.sh | \
+  sudo env REPOSITORY_REF=cut INSTALL_DIR=/opt/aladdin \
+  COMPOSE_URL=https://raw.githubusercontent.com/nanfangxiaozhenli/Aladdin/cut/docker-compose.deploy.yml \
+  UPDATER_INSTALL_URL=https://raw.githubusercontent.com/nanfangxiaozhenli/Aladdin/cut/scripts/install-host-updater.sh bash
 ```
 
-生产环境请在 `/opt/open-ai-canvas/.env` 中将 `CANVAS_IMAGE_TAG` 固定为具体 Release，不要使用 `latest`。更新流程、数据库迁移、备份和回退说明见[系统更新文档](docs/content/docs/backend/system-update.mdx)。
+生产环境请在 `/opt/aladdin/.env` 中将 `CANVAS_IMAGE_TAG` 固定为具体 Release，不要使用 `latest`，并确保 `docker-compose.deploy.yml` 中引用的镜像已发布到可访问的 Registry。更新流程、数据库迁移、备份和回退说明见[系统更新文档](docs/content/docs/backend/system-update.mdx)。
 
 ## 安全边界
 
@@ -188,9 +225,18 @@ Issue 反馈、技术讨论和产品升级建议可以在微信交流群中沟�
   <img src="assets/wx.jpg" alt="影策 微信交流群" width="100%">
 </p>
 
-## 许可证和上游
+## 来源、许可证和致谢
 
-本项目采用 [MIT](LICENSE) 协议。影策基于 [basketikun/infinite-canvas](https://github.com/basketikun/infinite-canvas) 的早期版本进行二次开发，上游作者和贡献者保留其对应代码的权利与署名。
+Aladdin 是多个项目的组合式二次开发，各部分继续遵循对应来源项目的许可和署名要求。根目录 [`LICENSE`](LICENSE) 的 MIT 许可适用于本仓库及影策上游所覆盖的代码，不能替代下列组件各自的许可证。
+
+| 来源项目 | 在 Aladdin 中的使用 | 许可和声明 |
+| --- | --- | --- |
+| [ddcat-ai/open-ai-canvas](https://github.com/ddcat-ai/open-ai-canvas) | 基础工作台、后端、画布、项目、任务、资源和插件体系 | MIT；保留上游版权和 [`NOTICE`](NOTICE) |
+| [basketikun/infinite-canvas](https://github.com/basketikun/infinite-canvas) | 影策早期画布基础 | MIT；沿用影策上游的来源和署名说明 |
+| [mangfufu/director-desk](https://github.com/mangfufu/director-desk) | 3D 导演台 Web 核心和相关交互 | MIT；保留 [`web/src/lib/canvas/director/core/LICENSE`](web/src/lib/canvas/director/core/LICENSE)、[`UPSTREAM.json`](web/src/lib/canvas/director/core/UPSTREAM.json) 和第三方声明 |
+| [chengxs1994/EasyCut](https://github.com/chengxs1994/EasyCut) | 剪辑核心、模板、时间线操作和浏览器导出适配 | 遵循 EasyCut 自定义源码可见及在线服务限制许可证 1.1；保留 [`EASYCUT-LICENSE.txt`](web/src/components/editor/easycut/licenses/EASYCUT-LICENSE.txt) 和 [`NOTICE.md`](web/src/components/editor/easycut/licenses/NOTICE.md) |
+
+感谢上述项目的作者和贡献者。EasyCut 许可证明确限制未经书面授权的面向第三方收费在线编辑器、SaaS、托管站点或 API，使用或部署包含 EasyCut 修改代码的版本时必须先阅读并遵守该许可证。DirectorDesk 的内置动作资源、Mediabunny 和其他第三方依赖另遵循各自声明，详见对应目录中的许可文件。
 
 ---
 

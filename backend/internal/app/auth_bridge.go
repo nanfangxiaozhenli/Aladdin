@@ -132,6 +132,10 @@ func (s *Service) Login(req LoginRequest) (*AuthSessionResult, error) {
 	return s.authDomain().Login(req)
 }
 
+func (s *Service) CreateFederatedSession(user *model.User) (*AuthSessionResult, error) {
+	return s.authDomain().CreateFederatedSession(user)
+}
+
 func (s *Service) Logout(cookieValue string) error {
 	return s.authDomain().Logout(cookieValue)
 }

@@ -28,6 +28,7 @@ import { TaskStatusFilterBar, type TaskStatusFilter } from "./task-status-filter
 
 type TaskKindFilter = "all" | "text" | "image" | "video";
 type TaskViewMode = "list" | "grid";
+const TASK_CREATION_ENABLED = false;
 
 function preferenceKeys() {
     const userId = useUserStore.getState().user?.id ?? "anon";
@@ -340,6 +341,7 @@ export default function TasksPage() {
     };
 
     const submitTask = async () => {
+        if (!TASK_CREATION_ENABLED) return;
         const values = await form.validateFields();
         setCreating(true);
         try {
@@ -388,11 +390,11 @@ export default function TasksPage() {
                         title="创作历史"
                         description="查看文本、图片和视频生成任务，跟踪进度并处理失败任务。"
                         meta={<span className="app-projects-header-meta">{taskStats.total} 个任务</span>}
-                        actions={
+                        actions={TASK_CREATION_ENABLED ? (
                             <Button type="primary" icon={<Plus className="size-3.5" />} onClick={() => setCreateOpen(true)}>
                                 新建任务
                             </Button>
-                        }
+                        ) : null}
                     />
                     <CollectionToolbar
                         active={Boolean(keyword || projectFilter !== "all" || kindFilter !== "all" || modelFilter !== "all" || statusFilter !== "all")}
@@ -455,14 +457,14 @@ export default function TasksPage() {
                                 compact
                                 title={taskEmptyState(statusFilter).title}
                                 description={taskEmptyState(statusFilter).description}
-                                action={<Button className="library-primary-action" type="primary" icon={<Plus className="size-3.5" />} onClick={() => setCreateOpen(true)}>新建任务</Button>}
+                                action={TASK_CREATION_ENABLED ? <Button className="library-primary-action" type="primary" icon={<Plus className="size-3.5" />} onClick={() => setCreateOpen(true)}>新建任务</Button> : null}
                             />
                         )
                     ) : null}
                     {!groupingActive ? <PaginationBar current={page} pageSize={pageSize} total={filteredTasks.length} pageSizeOptions={[20, 50, 100]} onChange={(nextPage, nextPageSize) => { setPage(nextPageSize !== pageSize ? 1 : nextPage); setPageSize(nextPageSize); }} /> : null}
                 </div>
             </WorkspacePage>
-            <Modal className="library-modal" title="新建异步生成任务" open={createOpen} onCancel={() => setCreateOpen(false)} onOk={submitTask} confirmLoading={creating} okText="创建任务">
+            {TASK_CREATION_ENABLED ? <Modal className="library-modal" title="新建异步生成任务" open={createOpen} onCancel={() => setCreateOpen(false)} onOk={submitTask} confirmLoading={creating} okText="创建任务">
                 <Form form={form} layout="vertical" initialValues={{ operation: "text_to_video" }}>
                     <Form.Item name="operation" label="任务类型" rules={[{ required: true, message: "请选择任务类型" }]}>
                         <Select options={operationOptions} />
@@ -477,7 +479,7 @@ export default function TasksPage() {
                         <Input placeholder="可选，例如 seedance、kling、wan、nano-banana" />
                     </Form.Item>
                 </Form>
-            </Modal>
+            </Modal> : null}
             <Drawer className="library-drawer" title="任务详情" open={Boolean(detailTask)} onClose={() => setDetailTask(null)} size="large" destroyOnHidden>
                 {detailTask ? (
                     <div className="space-y-5">

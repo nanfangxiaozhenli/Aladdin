@@ -8,6 +8,7 @@ import (
 	"infinite-canvas/backend/internal/kernel"
 	"log"
 	"net/mail"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -23,6 +24,10 @@ const SessionCookieName = "open_ai_canvas_session"
 const sessionMaxAge = 30 * 24 * time.Hour
 
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{3,32}$`)
+
+func newAPIEnabled() bool {
+	return os.Getenv("CANVAS_AUTH_PROVIDER") == "newapi"
+}
 
 // AuthError 保留为兼容别名；跨认证域的新代码应直接使用 AppError。
 type AuthError = kernel.AppError
@@ -46,6 +51,7 @@ type PublicAuthSettings struct {
 	LinuxDOEnabled      bool `json:"linuxdoEnabled"`
 	EmailEnabled        bool `json:"emailEnabled"`
 	EmailCodeRequired   bool `json:"emailCodeRequired"`
+	NewAPIEnabled       bool `json:"newApiEnabled"`
 }
 
 type AuthSessionResult struct {
@@ -68,7 +74,10 @@ func (s *Service) PublicAuthSettings() (*PublicAuthSettings, error) {
 		return nil, err
 	}
 	if count == 0 {
-		return &PublicAuthSettings{FirstUser: true, RegistrationEnabled: true, LinuxDOEnabled: false}, nil
+		if newAPIEnabled() {
+			return &PublicAuthSettings{NewAPIEnabled: true}, nil
+		}
+		return &PublicAuthSettings{FirstUser: true, RegistrationEnabled: true, LinuxDOEnabled: false, NewAPIEnabled: newAPIEnabled()}, nil
 	}
 	registrationEnabled, err := s.RegistrationEnabled()
 	if err != nil {
@@ -78,10 +87,13 @@ func (s *Service) PublicAuthSettings() (*PublicAuthSettings, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &PublicAuthSettings{FirstUser: false, RegistrationEnabled: registrationEnabled, LinuxDOEnabled: s.LinuxDOEnabled(), EmailEnabled: emailEnabled, EmailCodeRequired: true}, nil
+	return &PublicAuthSettings{FirstUser: false, RegistrationEnabled: registrationEnabled && !newAPIEnabled(), LinuxDOEnabled: s.LinuxDOEnabled() && !newAPIEnabled(), EmailEnabled: emailEnabled && !newAPIEnabled(), EmailCodeRequired: true, NewAPIEnabled: newAPIEnabled()}, nil
 }
 
 func (s *Service) Register(req RegisterRequest) (*AuthSessionResult, error) {
+	if newAPIEnabled() {
+		return nil, kernel.Forbidden("统一账号模式下请在 new-api 注册")
+	}
 	username := NormalizeUsername(req.Username)
 	email := NormalizeEmail(req.Email)
 	displayName := NormalizeDisplayName(req.DisplayName, username)
@@ -181,6 +193,9 @@ func (s *Service) Login(req LoginRequest) (*AuthSessionResult, error) {
 	if !verifyPassword(req.Password, user.PasswordHash) {
 		return nil, kernel.Unauthorized("用户名、邮箱或密码不正确")
 	}
+	if newAPIEnabled() && os.Getenv("CANVAS_AUTH_LOCAL_FALLBACK") != "true" && user.Role != model.UserRoleAdmin {
+		return nil, kernel.Unauthorized("请使用统一账号登录")
+	}
 	now := time.Now()
 	user.LastLoginAt = &now
 	user.UpdatedAt = now
@@ -266,6 +281,13 @@ func (s *Service) createAuthSession(user *model.User) (*AuthSessionResult, error
 		return nil, err
 	}
 	return &AuthSessionResult{User: publicUser, Session: session.ID + "." + token, MaxAgeSecs: int(sessionMaxAge.Seconds())}, nil
+}
+
+func (s *Service) CreateFederatedSession(user *model.User) (*AuthSessionResult, error) {
+	if user == nil || user.Status != model.UserStatusActive {
+		return nil, kernel.Forbidden("账号已停用")
+	}
+	return s.createAuthSession(user)
 }
 
 func HashPassword(password string) (string, error) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assertEditorSnapshot, createEditorDraftRepository, editorContentSignature, editorDraftKey, type DraftStorage } from "../src/services/editor/editor-drafts";
+import { assertEditorSnapshot, createEditorDraftRepository, editorContentSignature, editorDraftKey, editorPersonalDraftKey, PERSONAL_EDITOR_DRAFT, type DraftStorage } from "../src/services/editor/editor-drafts";
 import type { EditorSnapshot } from "../src/components/editor/easycut/runtime";
 
 function snapshot(): EditorSnapshot {
@@ -19,6 +19,23 @@ function memoryStore() {
 }
 
 describe("project editing drafts", () => {
+    test("standalone editing never shares a draft or lock with projects or another account", async () => {
+        const { store } = memoryStore();
+        const personal = createEditorDraftRepository("alice", PERSONAL_EDITOR_DRAFT, store);
+        const project = createEditorDraftRepository("alice", "personal", store);
+        const otherAccount = createEditorDraftRepository("bob", PERSONAL_EDITOR_DRAFT, store);
+        expect(new Set([personal.key, project.key, otherAccount.key]).size).toBe(3);
+        expect(editorPersonalDraftKey("a:b")).not.toBe(editorPersonalDraftKey("a%3Ab"));
+        expect(() => editorPersonalDraftKey("guest")).toThrow();
+        await personal.save(snapshot(), 0);
+        expect(await project.load()).toBeNull();
+        expect(await otherAccount.load()).toBeNull();
+        const projectSnapshot = snapshot(); projectSnapshot.project.exportName = "项目成片";
+        await project.save(projectSnapshot, 0);
+        expect((await personal.load())?.snapshot.project.exportName).toBe("测试");
+        expect((await project.load())?.snapshot.project.exportName).toBe("项目成片");
+    });
+
     test("isolates accounts and projects, including delimiter-like IDs", async () => {
         const { store } = memoryStore();
         const a = createEditorDraftRepository("alice", "film", store);

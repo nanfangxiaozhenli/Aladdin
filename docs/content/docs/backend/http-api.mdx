@@ -9,6 +9,16 @@ description: 信封、错误码与 OpenAPI
 
 机器可读规范：运行中的 `GET /api/openapi.yaml`，源文件 `backend/internal/handler/openapi.yaml`。前端 TypeScript 仍走 `web/src/services/api` 的 `http`，不从 OpenAPI 生成客户端。
 
+## 统一账号阶段接口
+
+配置 `CANVAS_AUTH_PROVIDER=newapi` 后，`GET /auth/settings` 的 `newApiEnabled` 为 `true`，本地注册关闭，密码登录仅保留本地管理员应急入口；`CANVAS_AUTH_LOCAL_FALLBACK=true` 才允许旧账号本地登录。`GET /auth/newapi/start?next=/...` 创建短期 state/nonce 并跳往 new-api；new-api 回调 `GET /auth/newapi/callback?code=...&state=...`，影策服务端交换一次性 code、验证断言并签发自己的 Session Cookie。两站不共用 Cookie。
+
+`GET /wallet` 对外部身份返回 `{ external: { available_quota, used_quota, currency: "new-api-quota" } }`，数值是 new-api 原始 quota，**不是**影策 `microcredits`。未绑定身份、外部服务不可用或校验失败时不回退到本地钱包。统一模式下新模型任务（包括文本回放任务）及直连模型代理的非 GET 请求在提交上游前返回 503；GET 查询路径保留供已有任务按原 ID 查询。本地兑换、签到、充值订单保持拒绝；模型委托与统一计费尚未接通。new-api 的内部交换和钱包查询接口只由影策服务端携带 confidential client 凭据访问。
+
+内部实验切片 `SubmitNewAPIDoubao` / `QueryNewAPIDoubao` 没有 HTTP 用户生成入口，不解除上述 503。它限定 new-api 已注册的 `doubao` 插件、`doubao-seedance-1-5-pro-251215` 模型和文生视频原生 JSON：`{ "model": "...", "content": [{"type":"text","text":"..."}], "duration": 5 }`。授权、`/tasks/doubao` 单次提交及委托查询全部从服务端发出；数字用户 ID 只取自已验证的 `external_identities` 绑定，额度上限只取服务端 `CANVAS_NEWAPI_RELAY_MAX_QUOTA`，请求体摘要基于提交的原始 JSON 字节。客户端不接触委托密钥或 new-api 用户 ID。此切片尚不可供用户生成。
+
+图片试验入口：`GET /newapi/catalog?capability=image&status=all` 返回按当前外部身份过滤的动态目录、版本和过期时间；`GET /newapi/catalog/offerings/:offeringId` 返回单项。`POST /newapi/images` 以 JSON `{offeringId,prompt,size?,quality?,responseFormat?}` 文生图，`POST /newapi/images/edits` 以 multipart 的 `offeringId`、`prompt`、`image[]`（可多次）、可选 `size`、`quality`、`response_format` 图生图，`GET /newapi/images/:taskId` 查询本地委托状态。写入经服务端重新查询 offering、单次授权和 new-api 图片 Relay；图片响应的 `data[]` 返回原生 URL 或 base64，但前端默认请求 base64，避免供应商短时 URL 直接进入画布。超时/断线后的 `unknown` 只查询、不得自动重发；其它统一模式 503 不解除。目录展示价格不是最终计费事实。
+
 出站模型服务域名解析失败返回 HTTP / `code: 502`、`reason: upstream_dns_failed`，不归类为用户参数错误。公开消息不包含上游域名、DNS 服务器或请求 URL；原始解析错误仅保留在内部错误链。此分类不会自动重试、切换渠道或放宽 SSRF 校验；上下文取消仍按取消处理。
 
 ## 站点皮肤主按钮

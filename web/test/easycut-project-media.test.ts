@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { collectEditorProjectMedia, readEditorProjectMedia } from "../src/services/editor/editor-project-media";
+import { collectEditorLibraryMedia, collectEditorProjectMedia, readEditorProjectMedia } from "../src/services/editor/editor-project-media";
 import type { ProjectAsset, ShotArtifact } from "../src/services/api/projects";
+import type { Asset } from "../src/stores/use-asset-store";
 
 const originalFetch = globalThis.fetch;
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
@@ -14,6 +15,17 @@ test("collects usable project media and deduplicates shot resources", () => {
     const assets = [{ id: "asset", title: "镜头", mediaType: "video", storageKey: "resource:one" }, { id: "missing", mediaType: "video" }, { id: "text", mediaType: "text", storageKey: "resource:text" }] as ProjectAsset[];
     const shots = [{ id: "duplicate", type: "video", resourceId: "one", status: "ready" }, { id: "audio", type: "audio", resourceId: "two", status: "ready", version: 2 }, { id: "pending", type: "video", resourceId: "three", status: "running" }] as ShotArtifact[];
     expect(collectEditorProjectMedia(assets, shots).map(item => item.id)).toEqual(["asset", "audio"]);
+});
+
+test("standalone picker only includes readable, non-archived library media", () => {
+    const assets = [
+        { id: "clip", title: "剪辑素材", kind: "video", data: { storageKey: "resource:clip" } },
+        { id: "image", title: "封面", kind: "image", data: { storageKey: "resource:image" } },
+        { id: "no-file", kind: "audio", data: {} },
+        { id: "archived", kind: "video", status: "archived", data: { storageKey: "resource:old" } },
+        { id: "text", kind: "text", data: { content: "not media" } },
+    ] as Asset[];
+    expect(collectEditorLibraryMedia(assets).map(item => item.id)).toEqual(["clip", "image"]);
 });
 
 test("resource import uses authenticated proxy, propagates errors and cancellation", async () => {

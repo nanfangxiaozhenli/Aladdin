@@ -1,5 +1,6 @@
 const workspaceRouteLoaders = {
     assets: () => import("@/pages/assets"),
+    editor: () => import("@/pages/editor"),
     canvas: () => import("@/pages/canvas"),
     create: () => import("@/pages/create"),
     projects: () => import("@/pages/projects"),

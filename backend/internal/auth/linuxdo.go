@@ -141,6 +141,9 @@ func (s *Service) LinuxDOEnabled() bool {
 }
 
 func (s *Service) BeginLinuxDOLogin(nextPath string) (string, error) {
+	if newAPIEnabled() {
+		return "", kernel.Forbidden("统一账号模式下请使用 new-api 登录")
+	}
 	count, err := s.repo.UserCount()
 	if err != nil {
 		return "", err
@@ -184,6 +187,9 @@ func (s *Service) BeginLinuxDOLogin(nextPath string) (string, error) {
 }
 
 func (s *Service) CompleteLinuxDOLogin(stateValue string, code string) (*LinuxDOCallbackResult, error) {
+	if newAPIEnabled() {
+		return nil, kernel.Forbidden("统一账号模式下请使用 new-api 登录")
+	}
 	if strings.TrimSpace(stateValue) == "" || strings.TrimSpace(code) == "" {
 		return nil, kernel.BadAuthRequest("Linux.do 登录回调缺少必要参数")
 	}

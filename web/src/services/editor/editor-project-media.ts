@@ -1,9 +1,19 @@
 import type { ProjectAsset, ProjectDetail } from "@/services/api/projects";
 import { resourceFileUrl, resourceIdFromStorageKey, resourceStorageKey } from "@/services/api/resources";
 import { getMediaBlob } from "@/services/file-storage";
+import { getImageBlob } from "@/services/image-storage";
 import type { MediaKind } from "@/components/editor/easycut/runtime";
+import type { Asset } from "@/stores/use-asset-store";
 
 export type EditorProjectMedia = { id: string; name: string; kind: MediaKind; storageKey: string };
+
+export function collectEditorLibraryMedia(assets: Asset[]): EditorProjectMedia[] {
+    return assets.flatMap(asset => {
+        if (asset.kind !== "video" && asset.kind !== "audio" && asset.kind !== "image") return [];
+        if (asset.status === "archived" || !asset.data.storageKey) return [];
+        return [{ id: asset.id, name: asset.title || "未命名素材", kind: asset.kind, storageKey: asset.data.storageKey }];
+    });
+}
 
 export function collectEditorProjectMedia(assets: ProjectAsset[], artifacts: ProjectDetail["shotArtifacts"]): EditorProjectMedia[] {
     const result: EditorProjectMedia[] = [];
@@ -36,7 +46,7 @@ export async function readEditorProjectMedia(item: EditorProjectMedia, signal: A
         if (!response.ok) throw new Error(`素材读取失败（${response.status}）`);
         blob = await response.blob();
     } else {
-        blob = await getMediaBlob(item.storageKey);
+        blob = item.kind === "image" ? await getImageBlob(item.storageKey) : await getMediaBlob(item.storageKey);
     }
     signal.throwIfAborted();
     if (!blob?.size) throw new Error("素材文件缺失或为空");

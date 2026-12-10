@@ -177,6 +177,15 @@ type (
 	LoginRequest                           = app.LoginRequest
 	ModelCapabilityConfig                  = app.ModelCapabilityConfig
 	ModelCatalogResponse                   = app.ModelCatalogResponse
+	NewAPICatalog                          = app.NewAPICatalog
+	NewAPICatalogBilling                   = app.NewAPICatalogBilling
+	NewAPICatalogHealth                    = app.NewAPICatalogHealth
+	NewAPICatalogHealthCheck               = app.NewAPICatalogHealthCheck
+	NewAPICatalogInputSchema               = app.NewAPICatalogInputSchema
+	NewAPICatalogOffering                  = app.NewAPICatalogOffering
+	NewAPIImageCreateRequest               = app.NewAPIImageCreateRequest
+	NewAPIImageEditRequest                 = app.NewAPIImageEditRequest
+	NewAPIImageResult                      = app.NewAPIImageResult
 	ModelCatalogSource                     = app.ModelCatalogSource
 	ModelError                             = app.ModelError
 	ModelErrorCode                         = app.ModelErrorCode

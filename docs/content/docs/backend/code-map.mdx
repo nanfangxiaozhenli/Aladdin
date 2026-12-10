@@ -5,16 +5,17 @@ description: 从产品功能快速定位主要代码入口
 
 # 代码功能地图
 
-## 项目剪辑页
+## 剪辑工作台
 
 - `web/src/pages/projects/detail/editor.tsx`：项目路由入口与登录账号上下文。
+- `web/src/pages/editor.tsx`：资源与工具中的独立剪辑路由入口。
 - `web/src/components/editor/easycut/`：React 宿主、Shadow DOM 模板和主题、闭包隔离编辑运行时、视频封装及来源许可证。
-- `web/src/services/editor/editor-drafts.ts`：IndexedDB 草稿合同、账号/项目键、版本检查与 Web Locks。
+- `web/src/services/editor/editor-drafts.ts`：IndexedDB 草稿合同、账号/项目与账号/独立剪辑各自的键、版本检查与 Web Locks。
 - `web/src/services/editor/editor-session.ts`：草稿恢复、自动保存、离页保存及失败状态。
-- `web/src/services/editor/editor-project-media.ts`：项目素材与镜头产物去重、鉴权媒体读取及取消。
+- `web/src/services/editor/editor-project-media.ts`：项目素材/镜头产物去重、账号资产转换、鉴权及本机媒体读取与取消。
 - `web/test/easycut-*.test.ts`：持久化、资源读取和生命周期测试；`web/scripts/easycut-runtime-smoke.mjs` 为尚待完成的浏览器运行时验收入口。
 
-此页不新增后端协议，继续使用既有项目读取和资源接口。方案见 `docs/plans/easycut-editor-integration.md`。
+两个入口共用剪辑核心且不新增后端协议；项目剪辑读取项目素材，独立剪辑查询账号资产，两份本机草稿互不干扰。方案见 `docs/plans/easycut-editor-integration.md`。
 
 ## 画布 Agent 配置与 Live2D
 

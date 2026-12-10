@@ -1,17 +1,17 @@
 import type { EditorRuntime, EditorSnapshot } from "@/components/editor/easycut/runtime";
-import { acquireEditorDraftLock, createEditorDraftRepository, editorContentSignature } from "./editor-drafts";
+import { acquireEditorDraftLock, createEditorDraftRepository, editorContentSignature, type EditorDraftTarget } from "./editor-drafts";
 
 type SessionOptions = {
     runtime: EditorRuntime;
     scope: string;
-    projectId: string;
+    target: EditorDraftTarget;
     onError(message: string): void;
     onReady(): void;
 };
 
 /** A failed restore never opens a writable session over the original record. */
-export function createEditorSession({ runtime, scope, projectId, onError, onReady }: SessionOptions) {
-    const repository = createEditorDraftRepository(scope, projectId);
+export function createEditorSession({ runtime, scope, target, onError, onReady }: SessionOptions) {
+    const repository = createEditorDraftRepository(scope, target);
     let disposed = false;
     let ready = false;
     let failed = false;

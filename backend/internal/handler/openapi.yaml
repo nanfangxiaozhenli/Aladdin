@@ -26,6 +26,76 @@ tags:
   - name: agent
   - name: admin
 paths:
+  /newapi/catalog:
+    get:
+      tags: [models]
+      summary: 当前外部身份可见的 new-api 模型 offering 目录
+      parameters:
+        - {in: query, name: capability, schema: {type: string}}
+        - {in: query, name: status, schema: {type: string, enum: [all, healthy, degraded, unhealthy, unknown, disabled]}}
+      responses:
+        "200": {description: 成功信封 data 包含 version、generatedAt、expiresAt、refreshAfterSeconds、offerings}
+        "401": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /newapi/catalog/offerings/{offeringId}:
+    get:
+      tags: [models]
+      summary: 查询当前外部身份可见的图片 offering
+      parameters:
+        - {in: path, name: offeringId, required: true, schema: {type: string}}
+      responses:
+        "200": {description: 成功信封 data 为目录 offering}
+        "404": {$ref: "#/components/responses/Error"}
+  /newapi/images:
+    post:
+      tags: [models]
+      summary: 使用 offeringId 单次委托文生图
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [offeringId, prompt]
+              properties:
+                offeringId: {type: string}
+                prompt: {type: string}
+                size: {type: string}
+                quality: {type: string}
+                responseFormat: {type: string, enum: [url, b64_json]}
+      responses:
+        "200": {description: 成功信封 data 为 submission 和 response；状态不确定时 response 为 null，仅可按 taskId 查询}
+        "401": {$ref: "#/components/responses/Error"}
+  /newapi/images/edits:
+    post:
+      tags: [models]
+      summary: 使用 offeringId 单次委托图生图
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [offeringId, prompt, image]
+              properties:
+                offeringId: {type: string}
+                prompt: {type: string}
+                image: {type: array, items: {type: string, format: binary}, description: "使用 image[] 字段提交"}
+                size: {type: string}
+                quality: {type: string}
+                response_format: {type: string, enum: [url, b64_json]}
+      responses:
+        "200": {description: 成功信封 data 为 submission 和 response；状态不确定时 response 为 null}
+        "401": {$ref: "#/components/responses/Error"}
+  /newapi/images/{taskId}:
+    get:
+      tags: [models]
+      summary: 查询所属图片委托状态；不重试图片上游请求
+      parameters:
+        - {in: path, name: taskId, required: true, schema: {type: string}}
+      responses:
+        "200": {description: 成功信封 data 为当前用户的图片委托记录}
+        "404": {$ref: "#/components/responses/Error"}
   /admin/settings/appearance/live2d:
     post:
       tags: [admin]

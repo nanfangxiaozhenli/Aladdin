@@ -7,6 +7,9 @@ export interface DraftStorage {
     setItem<T>(key: string, value: T): Promise<T>;
 }
 
+export type EditorDraftTarget = string | { kind: "personal" };
+export const PERSONAL_EDITOR_DRAFT = { kind: "personal" } as const;
+
 let indexedStore: LocalForage | undefined;
 function storage() {
     // Blobs must never fall back to localStorage.
@@ -16,6 +19,11 @@ function storage() {
 export function editorDraftKey(scope: string, projectId: string) {
     if (!scope.trim() || scope === "guest" || !projectId.trim()) throw new Error("请登录并打开有效项目后剪辑");
     return `editor-draft:v1:${encodeURIComponent(scope)}:${encodeURIComponent(projectId)}`;
+}
+
+export function editorPersonalDraftKey(scope: string) {
+    if (!scope.trim() || scope === "guest") throw new Error("请登录后使用独立剪辑");
+    return `editor-personal-draft:v1:${encodeURIComponent(scope)}`;
 }
 
 export function assertEditorSnapshot(value: unknown): asserts value is EditorSnapshot {
@@ -46,8 +54,8 @@ export function editorContentSignature(snapshot: EditorSnapshot) {
     return JSON.stringify(content);
 }
 
-export function createEditorDraftRepository(scope: string, projectId: string, adapter?: DraftStorage) {
-    const key = editorDraftKey(scope, projectId);
+export function createEditorDraftRepository(scope: string, target: EditorDraftTarget, adapter?: DraftStorage) {
+    const key = typeof target === "string" ? editorDraftKey(scope, target) : editorPersonalDraftKey(scope);
     const getStorage = () => adapter ?? storage();
     return {
         key,
@@ -58,11 +66,11 @@ export function createEditorDraftRepository(scope: string, projectId: string, ad
             assertEditorSnapshot(draft.snapshot);
             return draft;
         },
-        // The caller holds an exclusive Web Lock for this project for the entire editing session.
+        // The caller holds an exclusive Web Lock for this draft for the entire editing session.
         async save(snapshot: EditorSnapshot, revision: number) {
             assertEditorSnapshot(snapshot);
             const current = await getStorage().getItem<EditorDraft>(key);
-            if ((current?.revision ?? 0) !== revision) throw new Error("草稿已在其他页面修改，请重新打开项目");
+            if ((current?.revision ?? 0) !== revision) throw new Error("草稿已在其他页面修改，请重新打开剪辑器");
             const next: EditorDraft = { version: 1, revision: revision + 1, savedAt: Date.now(), snapshot };
             await getStorage().setItem(key, next);
             return next;
@@ -76,7 +84,7 @@ export async function acquireEditorDraftLock(key: string): Promise<() => Promise
         let release: () => void;
         const held = new Promise<void>(done => { release = done; });
         const request = navigator.locks.request(key, { mode: "exclusive", ifAvailable: true }, async lock => {
-            if (!lock) throw new Error("此项目正在另一个页面剪辑，请关闭该页面后重试");
+            if (!lock) throw new Error("这份剪辑草稿正在另一个页面编辑，请关闭该页面后重试");
             resolve(async () => { release(); await request; });
             await held;
         });

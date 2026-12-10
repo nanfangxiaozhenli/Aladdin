@@ -1,5 +1,6 @@
 import { getFeatureAvailability, type AuthSessionPayload } from "@/services/api/auth";
 import { getModelCatalog, type CapabilitySpec, type ModelCatalogResponse, type OptionConstraint, type PublicChannelCatalog } from "@/services/api/logical-models";
+import { getNewApiCatalog, type NewApiCatalogOffering } from "@/services/api/newapi-catalog";
 import { localForageStorage } from "@/lib/localforage-storage";
 import { appQueryClient } from "@/lib/query-client";
 import { scopedLocalStorage, setActiveUserScope } from "@/lib/user-scope";
@@ -76,6 +77,7 @@ export async function applyUserSession(payload: AuthSessionPayload) {
             const catalog = await getModelCatalog();
             useConfigStore.getState().mergeSystemChannels(modelCatalogChannels(catalog));
         }
+        await refreshNewApiChannels();
         installRemoteUserDataAutoSync();
         if (payload.user?.id) {
             await initializeRemoteUserDataSession(payload.user.id);
@@ -88,6 +90,60 @@ export async function applyUserSession(payload: AuthSessionPayload) {
 export async function refreshSystemChannels() {
     const catalog = await getModelCatalog();
     useConfigStore.getState().mergeSystemChannels(modelCatalogChannels(catalog));
+}
+
+export async function refreshNewApiChannels() {
+    try {
+        const catalog = await getNewApiCatalog({ capability: "image", status: "all" });
+        const current = useConfigStore.getState().config.channels;
+        const existing = current.filter((channel) => channel.scope === "system" && !channel.id.startsWith("newapi-"));
+        useConfigStore.getState().mergeSystemChannels([...existing, ...newApiOfferingChannels(catalog.offerings)]);
+    } catch {
+        // The local provider deployment may not use new-api; keep its existing catalog intact.
+    }
+}
+
+function newApiOfferingChannels(offerings: NewApiCatalogOffering[]): ModelChannel[] {
+    return offerings
+        .filter((offering) => offering.enabled && offering.visible && offering.status !== "disabled" && offering.capabilities.includes("image") && offering.protocol === "openai-images")
+        .map((offering) => ({
+            id: `newapi-${offering.offeringId}`,
+            name: offering.displayName || offering.model,
+            baseUrl: "/api",
+            apiKey: "system",
+            apiFormat: "openai" as const,
+            interfaceType: "newapi-canvas-image" as const,
+            offeringId: offering.offeringId,
+            models: [offering.model],
+            scope: "system" as const,
+            enabled: offering.enabled,
+            modelCosts: [
+                {
+                    model: offering.model,
+                    displayName: offering.displayName,
+                    channelLabel: offering.provider,
+                    capability: "image" as const,
+                    protocol: "newapi-canvas-image" as const,
+                    billingMode: "token" as const,
+                    unitPriceMicrocredits: 0,
+                    inputTokenPriceMicrocredits: 0,
+                    outputTokenPriceMicrocredits: 0,
+                    cachedTokenPriceMicrocredits: 0,
+                    capabilityConfig: {
+                        version: 1,
+                        image: {
+                            references: { promptMaxChars: 12000, maxImages: offering.inputSchema.supportsReferenceImage ? 16 : 0, maxImageBytes: 32 * 1024 * 1024, maskSupported: false },
+                            size: { parameter: "size", values: [], default: "auto", allowCustom: true },
+                            quality: { supported: true, values: ["medium", "high"], default: "medium" },
+                            transparentBackground: { supported: false, default: false },
+                            responseFormat: { supported: true },
+                            outputFormat: { supported: false },
+                            maxOutputs: 1,
+                        },
+                    },
+                },
+            ],
+        }));
 }
 
 // 目录仅接受系统渠道模型，避免畸形响应被当成空目录写入配置。

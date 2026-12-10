@@ -1,4 +1,4 @@
-import { Blocks, CircleDollarSign, Clapperboard, Images, LibraryBig, ListTodo, PanelsTopLeft, Settings, WandSparkles } from "lucide-react";
+import { Blocks, CircleDollarSign, Clapperboard, Images, LibraryBig, ListTodo, PanelsTopLeft, Scissors, Settings, WandSparkles } from "lucide-react";
 
 export const navigationTools = [
     {
@@ -30,6 +30,12 @@ export const navigationTools = [
         label: "素材",
         icon: Images,
         section: "创作空间",
+    },
+    {
+        slug: "editor",
+        label: "剪辑",
+        icon: Scissors,
+        section: "资源与工具",
     },
     {
         slug: "skills",

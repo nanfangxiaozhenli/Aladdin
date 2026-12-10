@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -21,6 +22,19 @@ func RegisterFinanceRoutes(r *gin.RouterGroup, svc *service.Service) {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
+		externalWallet, err := svc.ExternalWallet(c.Request.Context(), user)
+		if err != nil {
+			failService(c, err)
+			return
+		}
+		if externalWallet != nil {
+			ok(c, gin.H{"external": externalWallet})
+			return
+		}
+		if service.NewAPIWalletEnabled() {
+			fail(c, http.StatusForbidden, errors.New("统一钱包身份未绑定"))
+			return
+		}
 		wallet, err := svc.Wallet(user, c.Query("type"), page, limit)
 		if err != nil {
 			failService(c, err)
@@ -29,6 +43,10 @@ func RegisterFinanceRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, wallet)
 	})
 	r.POST("/wallet/redeem", func(c *gin.Context) {
+		if service.NewAPIWalletEnabled() {
+			fail(c, http.StatusForbidden, errors.New("统一钱包请在 new-api 完成充值或兑换"))
+			return
+		}
 		user, err := currentUser(c, svc)
 		if err != nil {
 			failService(c, err)
@@ -52,6 +70,10 @@ func RegisterFinanceRoutes(r *gin.RouterGroup, svc *service.Service) {
 		ok(c, gin.H{"account": account})
 	})
 	r.POST("/wallet/checkin", func(c *gin.Context) {
+		if service.NewAPIWalletEnabled() {
+			fail(c, http.StatusForbidden, errors.New("统一钱包请在 new-api 完成签到"))
+			return
+		}
 		user, err := currentUser(c, svc)
 		if err != nil {
 			failService(c, err)

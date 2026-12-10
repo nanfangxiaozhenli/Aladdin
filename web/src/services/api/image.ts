@@ -15,6 +15,7 @@ import { normalizeGrokImageResolution, normalizeQuality, normalizeVolcengineArkI
 import { parseGeminiImagePayload, parseImagePayload, readAxiosError } from "@/services/api/image-response";
 import { toChatCompletionMessages, toChatCompletionToolChoice, toClaudeBody, toGeminiBody, toGeminiToolOptions, toResponseInput, toResponseTool, withSystemMessage } from "@/services/api/image-protocols";
 import { requestGeminiStreamingResponse, requestStreamingChatCompletion, requestStreamingClaude, requestStreamingResponse } from "@/services/api/image-streaming";
+import { createNewApiImage, createNewApiImageEdit } from "@/services/api/newapi-catalog";
 export { buildBackendToolRequests } from "@/services/api/image-protocols";
 export type { AiTextContentPart, AiTextMessage, ResponseFunctionTool, ResponseInputMessage, ResponseToolCall, ToolChoice, ToolResponseResult } from "@/services/api/image-contracts";
 
@@ -62,6 +63,25 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
     validateImageCapability(imageProfile, []);
     const normalizedImage = normalizeImageValue(imageProfile, config);
     const n = Number(normalizedImage.count);
+    if (requestConfig.interfaceType === "newapi-canvas-image") {
+        if (!requestConfig.offeringId) throw new Error("图片模型目录已失效，请刷新模型列表后重试");
+        try {
+            const result = await createNewApiImage(
+                {
+                    offeringId: requestConfig.offeringId,
+                    prompt: withSystemPrompt(requestConfig, prompt),
+                    ...(normalizedImage.size && normalizedImage.size !== "auto" ? { size: normalizedImage.size } : {}),
+                    ...(normalizedImage.quality && normalizedImage.quality !== "auto" ? { quality: normalizedImage.quality } : {}),
+                    responseFormat: "b64_json",
+                },
+                options?.signal,
+            );
+			if (!result.response) throw new Error(`图片任务状态为 ${result.submission.state}，请使用任务编号 ${result.submission.taskId} 查询，不要重复提交`);
+            return parseImagePayload(result.response);
+        } catch (error) {
+            throw new Error(readAxiosError(error, "统一钱包图片生成失败"));
+        }
+    }
     if (requestConfig.interfaceType === "gemini-image") {
         try {
             return await requestGeminiImages(requestConfig, prompt, [], n, buildGeminiImageGenerationConfig(normalizedImage.size, normalizedImage.quality), options);
@@ -139,6 +159,27 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
     const normalizedImage = normalizeImageValue(imageProfile, config);
     const n = Number(normalizedImage.count);
     const requestPrompt = buildImageReferencePromptText(prompt, references);
+    if (requestConfig.interfaceType === "newapi-canvas-image") {
+        if (!requestConfig.offeringId) throw new Error("图片模型目录已失效，请刷新模型列表后重试");
+        try {
+            const files = await Promise.all(references.map(async (image) => dataUrlToFile({ ...image, dataUrl: await imageToDataUrl(image) })));
+            const result = await createNewApiImageEdit(
+                {
+                    offeringId: requestConfig.offeringId,
+                    prompt: withSystemPrompt(requestConfig, requestPrompt),
+                    images: files,
+                    ...(normalizedImage.size && normalizedImage.size !== "auto" ? { size: normalizedImage.size } : {}),
+                    ...(normalizedImage.quality && normalizedImage.quality !== "auto" ? { quality: normalizedImage.quality } : {}),
+                    responseFormat: "b64_json",
+                },
+                options?.signal,
+            );
+			if (!result.response) throw new Error(`图片任务状态为 ${result.submission.state}，请使用任务编号 ${result.submission.taskId} 查询，不要重复提交`);
+            return parseImagePayload(result.response);
+        } catch (error) {
+            throw new Error(readAxiosError(error, "统一钱包图片编辑失败"));
+        }
+    }
     if (requestConfig.interfaceType === "gemini-image") {
         if (mask) throw new Error("Gemini 调用格式暂不支持蒙版编辑");
         try {

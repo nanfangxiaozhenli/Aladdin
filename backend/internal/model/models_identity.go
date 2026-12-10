@@ -35,6 +35,19 @@ type UserIdentity struct {
 	UpdatedAt        time.Time `json:"updatedAt"`
 }
 
+type ExternalIdentity struct {
+	ID                  string `gorm:"primaryKey;size:36"`
+	UserID              string `gorm:"index;size:36;not null"`
+	Issuer              string `gorm:"uniqueIndex:idx_external_issuer_subject,priority:1;size:255;not null"`
+	Subject             string `gorm:"uniqueIndex:idx_external_issuer_subject,priority:2;size:160;not null"`
+	EmailSnapshot       string `gorm:"size:160"`
+	DisplayNameSnapshot string `gorm:"size:80"`
+	Status              string `gorm:"size:24;not null"`
+	LastSeenAt          time.Time
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
 type OAuthState struct {
 	ID           string     `json:"id" gorm:"primaryKey;size:36"`
 	Provider     string     `json:"provider" gorm:"index;size:32"`

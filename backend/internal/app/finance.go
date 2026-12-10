@@ -143,6 +143,14 @@ func (s *Service) RedeemCredits(user *model.User, code string, redeemedIP string
 	if user == nil {
 		return nil, Unauthorized("请先登录")
 	}
+	if NewAPIWalletEnabled() {
+		return nil, Forbidden("统一钱包请在 new-api 兑换")
+	}
+	if _, err := s.repo.ExternalIdentityForUser(user.ID); err == nil {
+		return nil, Forbidden("统一钱包请在 new-api 兑换")
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
 	if err := s.RequireFeature(FeatureCredits); err != nil {
 		return nil, err
 	}
@@ -428,6 +436,14 @@ func (s *Service) AdminDisableRedeemCode(actor *model.User, batchID string, code
 }
 
 func (s *Service) taskBillingOrder(userID string, task *model.Task, input map[string]any) (*model.BillingOrder, error) {
+	if NewAPIWalletEnabled() {
+		return nil, &AppError{Status: 503, Code: 503, Message: "统一钱包模型调用暂不可用；未创建任务或扣除本地积分", Retryable: true}
+	}
+	if _, err := s.repo.ExternalIdentityForUser(userID); err == nil {
+		return nil, &AppError{Status: 503, Code: 503, Message: "统一钱包模型调用暂不可用；未创建任务或扣除本地积分", Retryable: true}
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
 	enabled, err := s.FeatureEnabled(FeatureCredits)
 	if err != nil {
 		return nil, err
@@ -552,6 +568,14 @@ func (s *Service) ReserveProxyBilling(userID string, channelID string, modelKey 
 }
 
 func (s *Service) ReserveProxyBillingWithBody(userID string, channelID string, modelKey string, capability string, scene string, idempotencyKey string, quantity int64, requestBody []byte) (*model.BillingOrder, error) {
+	if NewAPIWalletEnabled() {
+		return nil, &AppError{Status: 503, Code: 503, Message: "统一钱包模型调用暂不可用；未向上游提交请求", Retryable: true}
+	}
+	if _, err := s.repo.ExternalIdentityForUser(userID); err == nil {
+		return nil, &AppError{Status: 503, Code: 503, Message: "统一钱包模型调用暂不可用；未向上游提交请求", Retryable: true}
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
 	enabled, err := s.FeatureEnabled(FeatureCredits)
 	if err != nil {
 		return nil, err
