@@ -4,6 +4,8 @@
 
 ## 设计沉淀
 
+- [项目剪辑页接入方案](plans/easycut-editor-integration.md)：EasyCut 核心在真实项目路由内的挂载、素材读取、账号/项目草稿隔离、导出与来源许可边界；[待测试](content/docs/progress/pending-test.mdx)记录未完成的真实浏览器验收。
+
 - [画布 Agent 外观与 Live2D](content/docs/backend/canvas-agent-appearance.mdx)：独立助手名称、文案模板、模型包边界、Core 部署和验收要求。
 
 - [云端 Agent 架构优化方案](design/cloud-agent-architecture-optimization.md)：跨端生成合同、引用绑定、审批依赖、报价预算、运行存储与工作上下文的现状审查、分阶段方案和验收门槛（提案，未实施）。
@@ -30,6 +32,8 @@
 
 - [编辑器预设插件化实施规格](plans/editor-preset-plugin-implementation.md)：参考 open-vetta 万物皆可插件，把编辑器做成预设插件的分阶段实施计划（SDK v2、命令状态机、8 个 editor 预设插件（含 AI 助手）、后端转写/导出任务、权限执行校验、AI 对话式剪辑），含产品视图、接口草案与文件规划。
 - [编辑器实施 Runbook](plans/editor-implementation-runbook.md)：分步执行计划——M0~M6 里程碑 + 原子步明细（每步改动文件/验证/完成标准）、依赖关系、验证命令速查、高风险步与回退。解决「一次性实施效果差」：每步可验证、可回退、看得见进度。
+- [影策与 new-api 共用账号和钱包实施方案](plans/new-api-shared-account-wallet-integration.md)：两个独立项目通过统一身份、服务端集成 API 和 new-api 钱包权威实现账号/钱包共用，含合同、部署边界、迁移、回滚与验收矩阵。
+- [new-api 动态模型目录与健康状态实施方案](plans/new-api-dynamic-model-catalog-health.md)：模型动态发现、健康探测、7 天可用性、自动/手动刷新、影策目录代理及真实生图上游接入边界。
 
 ## 决策记录（`docs/adr/`）
 
@@ -40,7 +44,9 @@
 - [ADR-0005：编辑器预设插件架构](adr/0005-editor-preset-plugin-architecture.md)：参考 open-vetta「万物皆可插件」，编辑器全部 UI 与能力为预设插件贡献，插件 SDK 演进为 v2（UI 插槽 + 预设分发 + 权限执行校验）。
 - [ADR-0006：语音滤镜与项目模板](adr/0006-voice-filters-and-templates.md)：补充评估 Concat 剩余两个缺口——语音滤镜走 Web Audio 预览近似 + ffmpeg 音频滤镜图导出，模板走项目快照服务化；均为预设插件且服从单一滤镜图计划。
 - [ADR-0007：AI 编辑交互](adr/0007-ai-editing-interaction.md)：对话式剪辑作为预设插件——AI 输出受约束命令 JSON（schema 校验 fail-closed），与手势命令同队列同撤销栈；≤3 条直接执行、批量改动 diff 预览待确认。
- - [ADR-0008：自研 UI 组件层与 AntD 替换](adr/0008-ui-component-layer-antd-replacement.md)：`components/ui` 重建为自研组件层（Celadon UI），吸收 dbx 契约形态（族目录+barrel）与 BoardUI 设计深度（语义状态矩阵/复合排版/RAC 原语/动效纪律/agentic 产品块），分阶段替换 AntD（依赖面 180 文件/41 导入）最终脱离；试点画布工具条/节点徽章，唯一实施计划见 [plans/ui-kit-rollout-plan.mdx](plans/ui-kit-rollout-plan.mdx)，活规范见 [plans/ui-design-system.mdx](plans/ui-design-system.mdx)。
+- [ADR-0008：自研 UI 组件层与 AntD 替换](adr/0008-ui-component-layer-antd-replacement.md)：`components/ui` 重建为自研组件层（Celadon UI），吸收 dbx 契约形态（族目录+barrel）与 BoardUI 设计深度（语义状态矩阵/复合排版/RAC 原语/动效纪律/agentic 产品块），分阶段替换 AntD（依赖面 180 文件/41 导入）最终脱离；试点画布工具条/节点徽章，唯一实施计划见 [plans/ui-kit-rollout-plan.mdx](plans/ui-kit-rollout-plan.mdx)，活规范见 [plans/ui-design-system.mdx](plans/ui-design-system.mdx)。
+- [ADR-0009：影策与 new-api 共用账号和钱包的系统边界](adr/0009-canvas-newapi-shared-account-wallet.md)：保留两个独立项目，以 new-api 作为身份与钱包权威，影策通过服务端授权码和计费集成 API 接入。
+- [ADR-0010：new-api 动态模型目录与健康状态边界](adr/0010-newapi-dynamic-catalog-health.md)：new-api 负责目录、权限、价格、健康状态和调用事实；影策通过专用目录接口动态展示和刷新。
 
 ## 本地协作文档（不随仓库分发）
 

@@ -3,7 +3,7 @@ import { App, Button, Divider, Input } from "antd";
 import { ArrowRight, LockKeyhole, UserRound } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
-import { getAuthSession, getAuthSettings, linuxDOLoginURL, login } from "@/services/api/auth";
+import { getAuthSession, getAuthSettings, linuxDOLoginURL, login, newAPILoginURL } from "@/services/api/auth";
 import { useUserStore } from "@/stores/use-user-store";
 import { LinuxDOIcon } from "./auth-scene";
 
@@ -15,6 +15,7 @@ export default function LoginPage() {
     const [password, setPassword] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [linuxdoEnabled, setLinuxdoEnabled] = useState(false);
+    const [newApiEnabled, setNewApiEnabled] = useState(false);
     const next = safeNext(params.get("next"));
     const forgotPasswordURL = `/forgot-password?next=${encodeURIComponent(next)}`;
     const user = useUserStore((state) => state.user);
@@ -29,7 +30,10 @@ export default function LoginPage() {
 
     useEffect(() => {
         void getAuthSettings()
-            .then((settings) => setLinuxdoEnabled(settings.linuxdoEnabled))
+            .then((settings) => {
+                setLinuxdoEnabled(settings.linuxdoEnabled);
+                setNewApiEnabled(settings.newApiEnabled);
+            })
             .catch((error) => {
                 // 这是登录页的展示配置读取：失败时明确隐藏第三方入口，
                 // 账号密码登录仍可用；不能无痕地把配置读取失败当成成功。
@@ -86,6 +90,7 @@ export default function LoginPage() {
             <Button type="primary" htmlType="submit" size="large" block loading={submitting} icon={<ArrowRight className="size-4" />} iconPlacement="end">
                 登录
             </Button>
+            {newApiEnabled ? <Button block size="large" href={newAPILoginURL(next)}>使用统一账号登录</Button> : null}
             {linuxdoEnabled ? (
                 <>
                     <Divider plain className="!border-white/10 !text-white/30">

@@ -833,34 +833,23 @@
 }
 
 
-/* 剪辑工作台：跟随明暗主题的表面（作用域覆盖 director 常暗 token；canvas 导演工作台全局值不受影响）*/
+/* 剪辑工作台仅在自身作用域使用平台主题 token，不改变导演工作台。 */
 .editor-workbench {
-    --director-sequencer-surface: #fbfcfe;
-    --director-sequencer-surface-raised: #f1f4f7;
-    --director-sequencer-border: rgba(15, 23, 42, 0.12);
-    --director-sequencer-muted: rgba(15, 23, 42, 0.5);
-    --director-sequencer-grid: rgba(15, 23, 42, 0.07);
-    --director-dock-surface: rgba(255, 255, 255, 0.96);
-    --director-dock-fg: rgba(15, 23, 42, 0.62);
-    --director-dock-fg-strong: rgba(15, 23, 42, 0.94);
-    --director-dock-active-surface: rgba(15, 23, 42, 0.12);
-    --director-control-hover: rgba(15, 23, 42, 0.06);
-    --director-swatch-inset: rgba(0, 0, 0, 0.12);
-    --director-workspace-bg: #e9edf2;
-}
-.dark .editor-workbench {
-    --director-sequencer-surface: #111315;
-    --director-sequencer-surface-raised: #191c1f;
-    --director-sequencer-border: rgba(255, 255, 255, 0.11);
-    --director-sequencer-muted: rgba(255, 255, 255, 0.48);
-    --director-sequencer-grid: rgba(255, 255, 255, 0.055);
-    --director-dock-surface: rgba(17, 19, 21, 0.92);
-    --director-dock-fg: rgba(255, 255, 255, 0.62);
-    --director-dock-fg-strong: rgba(255, 255, 255, 0.96);
-    --director-dock-active-surface: rgba(255, 255, 255, 0.14);
-    --director-control-hover: rgba(255, 255, 255, 0.09);
-    --director-swatch-inset: rgba(0, 0, 0, 0.18);
-    --director-workspace-bg: #0b0d0f;
+    --director-sequencer-surface: var(--card-surface);
+    --director-sequencer-surface-raised: var(--card-surface-raised);
+    --director-sequencer-border: var(--workspace-border);
+    --director-sequencer-muted: var(--muted-foreground);
+    --director-sequencer-grid: var(--workspace-grid-line);
+    --director-dock-surface: var(--card);
+    --director-dock-fg: var(--muted-foreground);
+    --director-dock-fg-strong: var(--foreground);
+    --director-dock-active-surface: var(--control-selected-bg);
+    --director-control-hover: var(--surface-hover);
+    --director-swatch-inset: color-mix(in srgb, var(--foreground) 12%, transparent);
+    --director-workspace-bg: var(--background);
+    --director-accent: var(--btn-solid-bg);
+    --director-accent-hover: var(--btn-solid-hover-bg);
+    --director-on-accent: var(--btn-solid-fg);
 }
 
 /* 全屏编辑：workbench 全屏时铺满视口（背景沿用工作区底色） */

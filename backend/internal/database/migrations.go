@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 32
+const CurrentSchemaVersion int64 = 33
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -106,6 +106,9 @@ var schemaMigrations = []migration{
 		return tx.AutoMigrate(&model.ToolFavorite{})
 	}},
 	{version: 32, name: "channel_model_tags", checksum: "sha256:channel-model-tags-v32", apply: migrateChannelModelTags},
+	{version: 33, name: "newapi_relay_receipts", checksum: "sha256:newapi-relay-receipts-v33", apply: func(tx *gorm.DB) error {
+		return tx.AutoMigrate(&model.NewAPIRelaySubmission{})
+	}},
 }
 
 func migrateChannelModelTags(tx *gorm.DB) error {

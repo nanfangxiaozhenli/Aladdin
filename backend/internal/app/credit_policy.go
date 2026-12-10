@@ -124,6 +124,14 @@ func (s *Service) CheckinCredits(user *model.User) (*model.CreditAccount, bool, 
 	if user == nil {
 		return nil, false, Unauthorized("请先登录")
 	}
+	if NewAPIWalletEnabled() {
+		return nil, false, Forbidden("统一钱包请在 new-api 完成签到")
+	}
+	if _, err := s.repo.ExternalIdentityForUser(user.ID); err == nil {
+		return nil, false, Forbidden("统一钱包请在 new-api 完成签到")
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, false, err
+	}
 	if err := s.RequireFeature(FeatureCredits); err != nil {
 		return nil, false, err
 	}

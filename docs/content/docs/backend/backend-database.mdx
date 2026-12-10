@@ -5,6 +5,10 @@ description: 影策后端核心持久化表与状态边界
 
 # 后端数据库
 
+## new-api 原生任务委托收据（schema v33）
+
+`new_api_relay_submissions` 保存影策本地用户及已验证的 new-api 数字用户 ID、稳定任务 ID、幂等键、请求体 SHA-256、模型、能力、offeringId、授权上限与期限、委托 ID、new-api 原生任务 ID/上游 ID 及查询状态。`(user_id, request_key)` 唯一；不保存委托密钥、第三方 Token、原始请求正文，也不生成本地扣费订单。提交前以条件更新将 `prepared` 原子改为 `unknown` 并持久保存委托 ID；重启、断连和超时后只查询委托状态，不能重新提交。若 `unknown` 无原生任务，应人工对账。v33 独立建表，不修改积分数据。
+
 ## 画布 Agent 外观配置
 
 `system_settings` 的 `appearance` JSON 合同版本 9 新增 `canvas`：助手名称、入口标签、面板标题、欢迎文案、输入提示、`avatarType`（`orb|live2d`）、`avatarHeight`（120–360）、`live2dResourceId` 和服务端确认的 `live2dEntry`。独立于站点品牌；缺失时读取内置画布默认值。不新增数据库结构迁移，不改变全局 schema 版本。
@@ -106,6 +110,7 @@ docker compose -f docker-compose.deploy.yml up -d backend web
 | --- | --- | --- |
 | `users` | 保存用户名、唯一非空邮箱、本地密码哈希、角色和状态 | 密码只保存 bcrypt 哈希；密码找回只面向状态正常且已有本地密码的账号 |
 | `auth_sessions` | 保存登录 Cookie 对应的服务端会话和令牌哈希 | 密码重置成功时删除该用户全部会话，旧 Cookie 立即失效 |
+| `external_identities` | 保存统一账号 `issuer + subject` 与本地用户 ID 的映射 | 唯一索引约束 issuer/subject；邮箱、显示名仅为快照，不用作身份键；状态用于拒绝已撤销映射 |
 | `email_verification_codes` | 保存注册和密码重置的一次性邮箱验证码 | 只保存带用途隔离的 HMAC 哈希；验证码 10 分钟过期、只能消费一次，明文不进入数据库 |
 
 密码重置在单个数据库事务中条件消费 `password_reset` 验证码、更新 `users.password_hash` 并删除 `auth_sessions`。任一步失败都会回滚，不能出现密码已修改但旧会话仍有效，或验证码已消耗但密码未更新的部分状态。

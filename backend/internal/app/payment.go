@@ -499,6 +499,14 @@ func (s *Service) CreatePaymentOrder(ctx context.Context, actor *model.User, req
 	if actor == nil {
 		return nil, Unauthorized("请先登录")
 	}
+	if NewAPIWalletEnabled() {
+		return nil, Forbidden("统一钱包请在 new-api 充值")
+	}
+	if _, err := s.repo.ExternalIdentityForUser(actor.ID); err == nil {
+		return nil, Forbidden("统一钱包请在 new-api 充值")
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
 	if err := s.RequireFeature(FeatureCredits); err != nil {
 		return nil, err
 	}

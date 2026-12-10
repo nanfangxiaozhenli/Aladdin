@@ -1,11 +1,66 @@
 /* Creation-specific geometry. Shared controls still use the workspace tokens. */
-.creation-mode-tabs { position: relative; isolation: isolate; display: grid; width: min(456px, 100%); margin: 0 auto 20px; padding: 4px; border-radius: 18px; background: var(--user-surface-muted); }
+.creation-mode-tabs { position: relative; isolation: isolate; display: grid; width: min(360px, 100%); margin: 0 auto 20px; padding: 4px; border-radius: 18px; background: var(--user-surface-muted); }
 .creation-mode-indicator { position: absolute; z-index: -1; inset: 0; border-radius: 14px; background: var(--user-surface); box-shadow: 0 2px 8px color-mix(in srgb, var(--user-ink) 5%, transparent); }
 .creation-mode-button { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 14px; background: transparent; color: var(--user-ink-muted); font-size: 14px; font-weight: 600; cursor: pointer; transition: color var(--user-motion), transform var(--user-motion); }
 .creation-mode-button svg { width: 18px; height: 18px; stroke-width: 1.8; color: currentColor; }
 .creation-mode-button[aria-pressed="true"], .creation-mode-button:hover { color: var(--user-ink); }
 .creation-mode-button:active { transform: scale(.97); }
 .creation-mode-button:focus-visible { outline: 2px solid var(--user-accent); outline-offset: 2px; }
+.creation-media-mode-trigger { max-width: 148px; color: var(--user-ink) !important; }
+.creation-media-mode-trigger > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
+.creation-media-mode-trigger .creation-mode-menu-chevron { width: 14px; height: 14px; transition: transform var(--user-motion); }
+.creation-media-mode-trigger[aria-expanded="true"] .creation-mode-menu-chevron { transform: rotate(180deg); }
+.creation-mode-menu {
+    display: grid;
+    width: min(288px, calc(100vw - 24px));
+    gap: 3px;
+    padding: 8px;
+}
+.creation-mode-menu-label { padding: 6px 8px 8px; color: var(--user-ink-soft); font-size: 11px; font-weight: 600; }
+.creation-mode-menu-item {
+    display: grid;
+    width: 100%;
+    min-height: 58px;
+    grid-template-columns: 34px minmax(0, 1fr) 18px;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--user-ink-muted);
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--user-motion), color var(--user-motion), transform var(--user-motion);
+}
+.creation-mode-menu-item:hover { background: var(--user-surface-hover); color: var(--user-ink); }
+.creation-mode-menu-item:active { transform: scale(.985); }
+.creation-mode-menu-item:focus-visible { outline: 2px solid var(--user-accent); outline-offset: -2px; }
+.creation-mode-menu-item[aria-checked="true"] { background: var(--user-control-pressed); color: var(--user-ink); }
+.creation-mode-menu-icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 9px; background: var(--user-surface-muted); color: currentColor; }
+.creation-mode-menu-icon svg { width: 17px; height: 17px; stroke-width: 1.8; }
+.creation-mode-menu-copy { display: grid; min-width: 0; gap: 3px; }
+.creation-mode-menu-copy strong { overflow: hidden; color: currentColor; font-size: 13px; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
+.creation-mode-menu-copy small { overflow: hidden; color: var(--user-ink-soft); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.creation-mode-menu-check { width: 17px; height: 17px; color: var(--user-ink); stroke-width: 2; }
+
+.app-user-overlays .creation-mode-popover.ant-popover,
+.app-user-overlays .creation-mode-popover .ant-popover-container,
+.app-user-overlays .creation-mode-popover .ant-popover-inner,
+.app-user-overlays .creation-mode-popover-surface,
+.app-product-overlays .creation-mode-popover.ant-popover,
+.app-product-overlays .creation-mode-popover .ant-popover-container,
+.app-product-overlays .creation-mode-popover .ant-popover-inner,
+.app-product-overlays .creation-mode-popover-surface {
+    border: 0 !important;
+    border-radius: 12px !important;
+    background: var(--user-surface-raised) !important;
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--user-ink) 16%, transparent) !important;
+}
+.app-user-overlays .creation-mode-popover .ant-popover-inner,
+.app-product-overlays .creation-mode-popover .ant-popover-inner { overflow: hidden; padding: 0 !important; }
+.app-user-overlays .creation-mode-popover-content,
+.app-product-overlays .creation-mode-popover-content { padding: 0 !important; }
 .creation-mode-spark {
     width: 6px;
     height: 6px;
@@ -71,6 +126,7 @@
 .creation-inspiration-footer p { line-height: 1.7; margin: 8px 0; }
 .creation-inspiration-footer a { color: var(--user-accent); }
 @media (max-width: 620px) {
+    .creation-mode-tabs { width: min(320px, 100%); }
     .creation-mode-button { padding-inline: 6px; font-size: 12px; gap: 6px; }
     .creation-agent-entry { grid-template-columns: 1fr; padding: 20px; gap: 12px; }
     .creation-agent-orb { display: none; }
@@ -113,7 +169,8 @@
 .app-user-workspace .creation-launchpad .creation-reference-add-button:active:not(:disabled) { transform: scale(.97); }
 @keyframes creation-submit-sheen { to { transform: translateX(120%); } }
 @media (prefers-reduced-motion: reduce) {
-    .creation-mode-button:active { transform: none; }
+    .creation-mode-button:active, .creation-mode-menu-item:active { transform: none; }
+    .creation-mode-menu-item, .creation-mode-menu-chevron { transition: none; }
     .creation-agent-entry { animation: none; }
     .app-user-workspace .creation-chat-composer,
     .app-user-workspace .creation-chat-control,

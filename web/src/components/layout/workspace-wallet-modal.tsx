@@ -260,6 +260,19 @@ export function WorkspaceWalletModal({
         }
     };
 
+    if (wallet && "external" in wallet) {
+        return (
+            <AppModal flush open={open} title={null} footer={null} centered width="min(520px, calc(100vw - 28px))" onCancel={onClose} rootClassName="workspace-wallet-modal">
+                <div className="workspace-wallet-shell">
+                    <header className="workspace-wallet-header">
+                        <div><span className="workspace-wallet-kicker"><Coins />统一钱包</span><h2>new-api 账户余额</h2><p>充值、兑换及账单请在统一账户站点完成。影策不会从本地钱包扣费。</p></div>
+                        <div className="workspace-wallet-balance"><span>可用额度（new-api quota）</span><strong>{wallet.external.available_quota.toLocaleString("zh-CN")}</strong><small>已用额度 {wallet.external.used_quota.toLocaleString("zh-CN")}</small></div>
+                    </header>
+                </div>
+            </AppModal>
+        );
+    }
+
     const available = wallet?.account.availableMicrocredits ?? 0;
     const totalPages = Math.max(1, Math.ceil((wallet?.total || 0) / 20));
 

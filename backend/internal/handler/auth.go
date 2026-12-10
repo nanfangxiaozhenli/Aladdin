@@ -22,6 +22,31 @@ import (
 
 func RegisterAuthRoutes(r *gin.RouterGroup, svc *service.Service) {
 	registerChannelOrderRoutes(r, svc)
+	r.GET("/auth/newapi/start", func(c *gin.Context) {
+		target, state, err := svc.BeginNewAPILogin(c.Query("next"))
+		if err != nil {
+			fail(c, http.StatusServiceUnavailable, errors.New("统一登录暂不可用"))
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		http.SetCookie(c.Writer, &http.Cookie{Name: "canvas_newapi_state", Value: state, Path: "/api/auth/newapi", MaxAge: 300, HttpOnly: true, Secure: c.Request.TLS != nil || c.GetHeader("X-Forwarded-Proto") == "https", SameSite: http.SameSiteLaxMode})
+		c.Redirect(http.StatusFound, target)
+	})
+	r.GET("/auth/newapi/callback", func(c *gin.Context) {
+		state, err := c.Cookie("canvas_newapi_state")
+		if err != nil || state == "" || state != c.Query("state") {
+			fail(c, http.StatusUnauthorized, errors.New("登录状态无效"))
+			return
+		}
+		http.SetCookie(c.Writer, &http.Cookie{Name: "canvas_newapi_state", Path: "/api/auth/newapi", MaxAge: -1, HttpOnly: true})
+		result, next, err := svc.CompleteNewAPILogin(c.Request.Context(), state, c.Query("code"))
+		if err != nil {
+			fail(c, http.StatusUnauthorized, errors.New("统一登录失败，请重新尝试"))
+			return
+		}
+		setSessionCookie(c, result.Session, result.MaxAgeSecs)
+		c.Redirect(http.StatusFound, next)
+	})
 	r.GET("/auth/settings", func(c *gin.Context) {
 		settings, err := svc.PublicAuthSettings()
 		if err != nil {
@@ -896,6 +921,10 @@ func proxySystemRequest(c *gin.Context, svc *service.Service, user *model.User, 
 }
 
 func proxySystemRequestPath(c *gin.Context, svc *service.Service, user *model.User, channel *model.ModelChannel, providerPath string) {
+	if service.NewAPIWalletEnabled() && c.Request.Method != http.MethodGet {
+		fail(c, http.StatusServiceUnavailable, errors.New("统一钱包模型调用暂不可用；未向上游提交请求"))
+		return
+	}
 	startedAt := time.Now()
 	policy, available := loadRuntimePolicy(c, svc)
 	if !available || !enforceRateLimit(c, "system-proxy:"+user.ID, policy.Request.SystemRelayPerMinute, time.Minute) {

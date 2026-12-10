@@ -8,7 +8,7 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { useWorkspaceTopBarMount } from "@/components/layout/workspace-top-bar-extension";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { Reorder, LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { ArrowDown, ArrowUp, Brain, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock3, Copy, Download, FileText, Film, History, Image as ImageIcon, LoaderCircle, Maximize2, MessageSquareText, Minimize2, MoreHorizontal, Music2, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Sparkles, Trash2, UserRound, WandSparkles, Waves, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Brain, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock3, Copy, Download, FileText, Film, History, Image as ImageIcon, LoaderCircle, Maximize2, MessageSquareText, Minimize2, MoreHorizontal, Music2, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Sparkles, Trash2, UserRound, WandSparkles, Waves, X } from "lucide-react";
 
 import { AIMessageMarkdown } from "@/components/ai/ai-message-markdown";
 import { GenerationToolCard, type GenerationToolStatus } from "@/components/ai/generation-tool-card";
@@ -592,7 +592,7 @@ export function CreationComposer(props: ComposerProps) {
         </div>
         <footer className="creation-chat-dock">
             <div className="creation-chat-controls">
-                {props.variant === "thread" ? <ModePicker mode={props.mode} onModeChange={props.onModeChange} /> : null}
+                <ModePicker mode={props.mode} onModeChange={props.onModeChange} />
                 <VoiceRecordingButton
                     className="creation-voice-trigger"
                     disabled={interactionBusy}
@@ -664,11 +664,6 @@ export function CreationComposer(props: ComposerProps) {
 
 export function CreationModeTabs({ mode, onModeChange, agentActive = false, onAgentSelect, orientation = "horizontal" }: { mode: CreationMode; onModeChange: (mode: CreationMode) => void; agentActive?: boolean; onAgentSelect?: () => void; orientation?: "horizontal" | "vertical" }) {
     const reducedMotion = useReducedMotion();
-    const items: { mode: CreationMode; icon: ReactNode; label: string }[] = [
-        { mode: "video", icon: <Film />, label: "视频" },
-        { mode: "image", icon: <ImageIcon />, label: "图片" },
-        { mode: "text", icon: <MessageSquareText />, label: "文本" },
-    ];
     const indicator = (pressed: boolean) => pressed ? (
         <motion.span
             layoutId={`creation-mode-indicator-${orientation}`}
@@ -678,21 +673,54 @@ export function CreationModeTabs({ mode, onModeChange, agentActive = false, onAg
         />
     ) : null;
     return <LayoutGroup id={`creation-mode-tabs-${orientation}`}>
-        <div className="creation-mode-tabs" role="group" aria-label="创作模式" data-active-mode={agentActive ? "agent" : mode} data-orientation={orientation} style={{ gridTemplateColumns: orientation === "vertical" ? "minmax(0, 1fr)" : `repeat(${onAgentSelect ? 4 : 3}, minmax(0, 1fr))` }}>
-        {items.map((item) => (
-            <button key={item.mode} type="button" className="creation-mode-button" data-mode={item.mode} aria-pressed={!agentActive && item.mode === mode} aria-label={`${item.label}生成`} onClick={() => onModeChange(item.mode)}>
-                {indicator(!agentActive && item.mode === mode)}
-                {item.icon}
-                <span>{item.label}</span>
-            </button>
-        ))}
+        <div className="creation-mode-tabs" role="group" aria-label="创作模式" data-active-mode={agentActive ? "agent" : mode} data-orientation={orientation} style={{ gridTemplateColumns: orientation === "vertical" ? "minmax(0, 1fr)" : `repeat(${onAgentSelect ? 2 : 1}, minmax(0, 1fr))` }}>
+        <button type="button" className="creation-mode-button" data-mode="generate" aria-pressed={!agentActive} onClick={() => onModeChange(mode)}>{indicator(!agentActive)}<span>生成</span></button>
         {onAgentSelect ? <button type="button" className="creation-mode-button" data-mode="agent" aria-pressed={agentActive} onClick={onAgentSelect}>{indicator(agentActive)}<Brain /><span>Agent</span><i className="creation-mode-spark" aria-hidden /></button> : null}
         </div>
     </LayoutGroup>;
 }
 
 function ModePicker({ mode, onModeChange }: { mode: CreationMode; onModeChange: (mode: CreationMode) => void }) {
-    return <CreationModeTabs mode={mode} onModeChange={onModeChange} />;
+    const [open, setOpen] = useState(false);
+    const items: { mode: CreationMode; icon: ReactNode; label: string; description: string }[] = [
+        { mode: "video", icon: <Film />, label: "视频生成", description: "生成镜头、运镜与动态画面" },
+        { mode: "image", icon: <ImageIcon />, label: "图片生成", description: "生成角色、场景与视觉素材" },
+        { mode: "text", icon: <MessageSquareText />, label: "文本创作", description: "创作故事、角色与对白" },
+    ];
+    const activeItem = items.find((item) => item.mode === mode) || items[0];
+    const menu = <div className="creation-mode-menu" role="menu" aria-label="选择创作类型">
+        <span className="creation-mode-menu-label">创作类型</span>
+        {items.map((item) => <button
+            key={item.mode}
+            type="button"
+            role="menuitemradio"
+            aria-checked={item.mode === mode}
+            className="creation-mode-menu-item"
+            onClick={() => {
+                onModeChange(item.mode);
+                setOpen(false);
+            }}
+        >
+            <span className="creation-mode-menu-icon">{item.icon}</span>
+            <span className="creation-mode-menu-copy"><strong>{item.label}</strong><small>{item.description}</small></span>
+            {item.mode === mode ? <Check className="creation-mode-menu-check" aria-hidden="true" /> : null}
+        </button>)}
+    </div>;
+    return <Popover
+        open={open}
+        onOpenChange={setOpen}
+        trigger="click"
+        placement="bottomLeft"
+        arrow={false}
+        classNames={{ root: "creation-mode-popover", container: "creation-mode-popover-surface", content: "creation-mode-popover-content" }}
+        content={menu}
+    >
+        <button type="button" className="creation-chat-control creation-media-mode-trigger" aria-haspopup="menu" aria-expanded={open} aria-label={`创作类型：${activeItem.label}`}>
+            {activeItem.icon}
+            <span>{activeItem.label}</span>
+            <ChevronDown className="creation-mode-menu-chevron" aria-hidden="true" />
+        </button>
+    </Popover>;
 }
 
 function GenerationSettingsMenu(props: ComposerProps) {

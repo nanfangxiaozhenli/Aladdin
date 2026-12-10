@@ -352,6 +352,7 @@ export type ModelChannel = {
     headers?: ChannelHeader[];
     apiFormat: ApiCallFormat;
     interfaceType?: ChannelInterfaceType;
+    offeringId?: string;
     models: string[];
     // 仅平台目录使用：将已保存的旧 SKU 选择重定向到当前模型家族。
     modelAliases?: Record<string, string>;
@@ -740,6 +741,7 @@ export function createModelChannel(channel?: Partial<ModelChannel>): ModelChanne
         headers: Array.isArray(channel?.headers) ? channel.headers.map((header) => ({ name: String(header.name || ""), value: String(header.value || "") })) : [],
         apiFormat,
         interfaceType,
+        offeringId: channel?.offeringId?.trim() || undefined,
         models: uniqueRawModels(channel?.models || []),
         scope: channel?.scope === "system" ? "system" : "user",
         enabled: channel?.enabled !== false,
@@ -865,6 +867,7 @@ export function resolveModelRequestConfig(config: AiConfig, value: string) {
         headers: channel.headers,
         apiFormat: interfaceType ? (interfaceType === "gemini-veo" || interfaceType === "gemini-image" ? ("gemini" as const) : interfaceType === "claude-api" ? ("claude" as const) : ("openai" as const)) : channel.apiFormat,
         interfaceType,
+        offeringId: channel.offeringId,
         channelId: channel.scope === "system" ? channel.id : "",
     };
 }
@@ -923,6 +926,7 @@ export function defaultBaseUrlForChannelInterface(interfaceType?: ChannelInterfa
 }
 
 function capabilityForChannelInterface(interfaceType?: ChannelInterfaceType): ModelCapability | undefined {
+    if (interfaceType === "newapi-canvas-image") return "image";
     return modelProtocolCapability(interfaceType);
 }
 
